@@ -366,6 +366,7 @@
     });
     visited[id] = 1;
     store('visited', JSON.stringify(visited));
+    if (window.Members) window.Members.setProgress(Object.keys(visited).length);
     var n = $('#railList a[data-id="' + id + '"] .n');
     if (n) n.classList.add('done');
     if (onShow[id]) onShow[id]();
@@ -1450,6 +1451,7 @@
     });
 
     wakeCapabilities();
+    if (window.Members) window.Members.init();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

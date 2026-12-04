@@ -4,61 +4,121 @@
    number between 0 and 8 for how many modules have been opened. No name, no email,
    no written work, no notes, and no dates are ever sent from here.
 
-   Student work stays in the browser via localStorage, exactly as before. This file
+   Student work stays in the browser in localStorage, exactly as before. This file
    does not read it or upload it.
+
+   Two requests do the whole job, so there is no library to download: one anonymous
+   sign-up to get an id and a token, and one upsert of that single number. Writing
+   them out keeps the promise the rest of the lab makes, which is that nothing loads
+   from a content delivery network.
 
    Every failure here is silent by design. If Supabase is unconfigured, asleep,
    blocked by a school network or refusing connections, the lab works normally. */
 (function (global) {
   'use strict';
 
-  var SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+  var STORE = 'drylab-member';
 
-  var Members = { active: false, client: null, userId: null, pending: null };
+  var Members = { active: false, userId: null, token: null, refresh: null, pending: null };
 
-  function loadScript(src) {
-    return new Promise(function (resolve, reject) {
-      var s = document.createElement('script');
-      s.src = src; s.async = true;
-      s.onload = resolve;
-      s.onerror = function () { reject(new Error('library blocked')); };
-      document.head.appendChild(s);
+  function cfg() {
+    var c = global.DRYLAB_SUPABASE;
+    if (!c || !c.url || !c.anonKey) return null;
+    return { url: String(c.url).replace(/\/+$/, ''), key: c.anonKey };
+  }
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(STORE)) || null; } catch (e) { return null; }
+  }
+
+  function save(session) {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({
+        userId: session.userId, token: session.token, refresh: session.refresh
+      }));
+    } catch (e) { }
+  }
+
+  function post(url, key, path, body, token, extra) {
+    var headers = { apikey: key, 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (extra) Object.keys(extra).forEach(function (h) { headers[h] = extra[h]; });
+    return fetch(url + path, {
+      method: 'POST', headers: headers, body: JSON.stringify(body)
     });
+  }
+
+  /* A sign-up with no email and no password is an anonymous one, which is why
+     Authentication has to have anonymous sign-ins turned on. */
+  function signUpAnonymously(c) {
+    return post(c.url, c.key, '/auth/v1/signup', {}).then(function (r) {
+      if (!r.ok) throw new Error('sign-in refused');
+      return r.json();
+    }).then(function (d) {
+      if (!d || !d.user || !d.user.id || !d.access_token) throw new Error('no session');
+      return { userId: d.user.id, token: d.access_token, refresh: d.refresh_token };
+    });
+  }
+
+  function refreshSession(c, refreshToken) {
+    return post(c.url, c.key, '/auth/v1/token?grant_type=refresh_token',
+      { refresh_token: refreshToken }).then(function (r) {
+      if (!r.ok) throw new Error('refresh refused');
+      return r.json();
+    }).then(function (d) {
+      if (!d || !d.user || !d.access_token) throw new Error('no session');
+      return { userId: d.user.id, token: d.access_token, refresh: d.refresh_token };
+    });
+  }
+
+  /* merge-duplicates turns the insert into an update when the row already exists,
+     which is what makes this one row per member instead of one row per visit.
+     return=minimal keeps the row from being read back, so no select is needed. */
+  function upsert(c, session, n) {
+    return post(c.url, c.key, '/rest/v1/members',
+      { user_id: session.userId, modules_done: n }, session.token,
+      { Prefer: 'resolution=merge-duplicates,return=minimal' }
+    ).then(function (r) {
+      return { ok: r.ok, status: r.status };
+    });
+  }
+
+  function write(n) {
+    var c = cfg();
+    if (!c || !Members.active || !Members.userId) return Promise.resolve();
+    var session = { userId: Members.userId, token: Members.token, refresh: Members.refresh };
+    return upsert(c, session, n).then(function (res) {
+      if (res.ok) return;
+      // an expired token is the ordinary case here, so take one new one and retry
+      if (res.status !== 401 || !Members.refresh) throw new Error('write refused');
+      return refreshSession(c, Members.refresh).then(function (s) {
+        Members.token = s.token;
+        Members.refresh = s.refresh;
+        save(s);
+        return upsert(c, s, n);
+      });
+    }).catch(function () { });
   }
 
   Members.init = function () {
-    var cfg = global.DRYLAB_SUPABASE;
-    if (!cfg || !cfg.url || !cfg.anonKey) return;   // not configured: do nothing at all
+    var c = cfg();
+    if (!c) return;                       // not configured: do nothing at all
 
-    loadScript(SDK).then(function () {
-      if (!global.supabase || !global.supabase.createClient) throw new Error('no sdk');
-      Members.client = global.supabase.createClient(cfg.url, cfg.anonKey, {
-        auth: { persistSession: true, autoRefreshToken: true, storageKey: 'drylab-member' }
-      });
-      return Members.client.auth.getSession();
-    }).then(function (res) {
-      if (res && res.data && res.data.session) return res.data.session;
-      return Members.client.auth.signInAnonymously().then(function (r) {
-        if (r.error) throw r.error;
-        return r.data.session;
-      });
-    }).then(function (session) {
-      if (!session || !session.user) throw new Error('no session');
-      Members.userId = session.user.id;
+    var stored = load();
+    var start = (stored && stored.userId && stored.token)
+      ? Promise.resolve(stored)
+      : signUpAnonymously(c).then(function (s) { save(s); return s; });
+
+    start.then(function (s) {
+      Members.userId = s.userId;
+      Members.token = s.token;
+      Members.refresh = s.refresh;
       Members.active = true;
       return write(Members.pending === null ? 0 : Members.pending);
     }).catch(function () {
-      Members.active = false;   // stay quiet: tracking is never worth a broken page
+      Members.active = false;             // stay quiet: tracking is never worth a broken page
     });
   };
-
-  function write(n) {
-    if (!Members.active || !Members.userId) return Promise.resolve();
-    return Members.client
-      .from('members')
-      .upsert({ user_id: Members.userId, modules_done: n }, { onConflict: 'user_id' })
-      .then(function () { }, function () { });
-  }
 
   /* Called when the number of modules opened goes up. Sends one small number. */
   Members.setProgress = function (n) {

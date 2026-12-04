@@ -118,37 +118,46 @@ flat molecules that hydrogen-bond into crystals the descriptors cannot see.
 | `supabase-config.js` | where the two Supabase keys go, empty by default |
 | `supabase-setup.sql` | the table and security policies, to paste into Supabase |
 
-## Counting members (optional)
+## Counting members
 
-Out of the box the lab tracks nothing and talks to no server. Filling in
-`supabase-config.js` turns on a counter so you can see how much it is being used.
+The lab counts how many people use it, and nothing else. This is on.
 
 What gets sent: a random id that Supabase generates, and one number between 0 and 8
 for how many modules have been opened. What never gets sent: names, emails,
 passwords, notes, written work and dates. A student's notes and capstone report
 stay in their own browser.
 
-To switch it on:
+Two requests do the whole job, an anonymous sign-up and an upsert of that one
+number, so `members.js` calls them directly and no client library is downloaded.
+Nothing here loads from a content delivery network either.
 
-1. Make a free project at [supabase.com](https://supabase.com).
-2. Paste `supabase-setup.sql` into the SQL editor and run it.
-3. Turn on **Authentication → Sign In / Providers → Anonymous sign-ins**.
-4. Copy the project URL and the **anon** key from Settings → API into
-   `supabase-config.js`. Never put the `service_role` key there, since it bypasses
-   every security policy and the file is public.
+The key in `supabase-config.js` is a publishable key, which Supabase builds to sit
+in page source. The row level security in `supabase-setup.sql` is what actually
+protects the table: each member can read and write their own row and no other, and
+there is no delete policy at all. Checked against the live project rather than
+assumed. A second anonymous member asking for the whole table gets back `[]`, and
+writing to somebody else's row returns 403.
 
-Then read your numbers in the SQL editor:
+To point it at a different project: make one at [supabase.com](https://supabase.com),
+run `supabase-setup.sql` in the SQL editor, turn on **Authentication → Sign In /
+Providers → Anonymous sign-ins**, then put the project URL and the publishable key
+into `supabase-config.js`. Never put a secret key there. Emptying both strings turns
+counting off and the lab goes back to talking to no server at all.
+
+Read your numbers in the SQL editor:
 
 ```sql
 select count(*) as members from public.members;
 select modules_done, count(*) from public.members group by 1 order by 1;
 ```
 
-Two honest caveats. Sign-in is per browser, so one person on a phone and a laptop
+Three honest caveats. Sign-in is per browser, so one person on a phone and a laptop
 counts twice and clearing browser storage creates a new member; read the number as
-usage, not as a roll call. And although our table holds no dates, Supabase Auth
-writes `created_at` and `last_sign_in_at` on its own `auth.users` table and offers
-no way to disable that.
+usage, not as a roll call. Although our table holds no dates, Supabase Auth writes
+`created_at` and `last_sign_in_at` on its own `auth.users` table and offers no way
+to disable that. And anonymous sign-up is open to anyone who finds the page, so a
+determined person could run the count up; Supabase suggests a captcha for this, at
+the cost of putting a puzzle in front of every student.
 
 A free Supabase project pauses after a week with no database activity and has a
 500 MB limit. Neither matters much here, and if the project is asleep the lab still

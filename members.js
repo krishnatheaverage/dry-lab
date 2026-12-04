@@ -19,7 +19,8 @@
 
   var STORE = 'drylab-member';
 
-  var Members = { active: false, userId: null, token: null, refresh: null, pending: null };
+  var Members = { active: false, userId: null, token: null, refresh: null, pending: null,
+                  renewed: false };
 
   function cfg() {
     var c = global.DRYLAB_SUPABASE;
@@ -34,9 +35,16 @@
   function save(session) {
     try {
       localStorage.setItem(STORE, JSON.stringify({
-        userId: session.userId, token: session.token, refresh: session.refresh
+        userId: session.userId, token: session.token, refresh: session.refresh,
+        renewed: Members.renewed ? 1 : 0
       }));
     } catch (e) { }
+  }
+
+  function adopt(s) {
+    Members.userId = s.userId;
+    Members.token = s.token;
+    Members.refresh = s.refresh;
   }
 
   function post(url, key, path, body, token, extra) {
@@ -83,21 +91,74 @@
     });
   }
 
+  /* One refresh at a time, and the token is read back out of localStorage first,
+     because another tab may have rotated it since this tab loaded. */
+  var refreshing = null;
+
+  function renewToken(c) {
+    if (refreshing) return refreshing;
+    var stored = load();
+    var rt = (stored && stored.refresh) || Members.refresh;
+    if (!rt) return Promise.reject(new Error('no refresh token'));
+    refreshing = refreshSession(c, rt).then(function (s) {
+      refreshing = null;
+      adopt(s);
+      save(s);
+      return s;
+    }, function (e) {
+      refreshing = null;
+      throw e;
+    });
+    return refreshing;
+  }
+
+  /* An access token lasts an hour, so an expired one is the ordinary case here.
+     Supabase lets a refresh token be spent only once, though, and two tabs or a
+     reload while a refresh is in flight can both try to spend the same one. An
+     earlier version gave up on the loser for good: the failure was swallowed
+     here and init kept trusting the stored session, so that browser never
+     reported again. The ladder is now the token in hand, then whatever another
+     tab has stored since, then a refreshed one, and a new anonymous sign-in
+     only as a last resort. */
   function write(n) {
     var c = cfg();
     if (!c || !Members.active || !Members.userId) return Promise.resolve();
-    var session = { userId: Members.userId, token: Members.token, refresh: Members.refresh };
-    return upsert(c, session, n).then(function (res) {
+    var inHand = { userId: Members.userId, token: Members.token, refresh: Members.refresh };
+
+    return upsert(c, inHand, n).then(function (res) {
       if (res.ok) return;
-      // an expired token is the ordinary case here, so take one new one and retry
-      if (res.status !== 401 || !Members.refresh) throw new Error('write refused');
-      return refreshSession(c, Members.refresh).then(function (s) {
-        Members.token = s.token;
-        Members.refresh = s.refresh;
+      if (res.status !== 401) throw new Error('write refused with ' + res.status);
+      var stored = load();
+      if (stored && stored.token && stored.token !== inHand.token) {
+        adopt(stored);
+        return upsert(c, stored, n).then(function (r) {
+          if (r.ok) return;
+          return renewAndSend(c, n);
+        });
+      }
+      return renewAndSend(c, n);
+    }).catch(function () { });   // stay quiet: tracking is never worth a broken page
+  }
+
+  function renewAndSend(c, n) {
+    return renewToken(c).then(function (s) {
+      return upsert(c, s, n).then(function (r) {
+        if (!r.ok) throw new Error('write refused after a refresh');
+      });
+    }, function () {
+      /* The refresh was refused, so the stored session is spent for good: an
+         anonymous user has no password to sign in with a second time. A new
+         anonymous user is the only way back, and it is also a new row in a table
+         whose whole purpose is counting people, so one browser does this at most
+         once and the flag goes to localStorage with the session. */
+      if (Members.renewed) throw new Error('already signed in again once');
+      Members.renewed = true;
+      return signUpAnonymously(c).then(function (s) {
+        adopt(s);
         save(s);
         return upsert(c, s, n);
       });
-    }).catch(function () { });
+    });
   }
 
   Members.init = function () {
@@ -105,14 +166,13 @@
     if (!c) return;                       // not configured: do nothing at all
 
     var stored = load();
+    Members.renewed = !!(stored && stored.renewed);
     var start = (stored && stored.userId && stored.token)
       ? Promise.resolve(stored)
       : signUpAnonymously(c).then(function (s) { save(s); return s; });
 
-    start.then(function (s) {
-      Members.userId = s.userId;
-      Members.token = s.token;
-      Members.refresh = s.refresh;
+    return start.then(function (s) {
+      adopt(s);
       Members.active = true;
       return write(Members.pending === null ? 0 : Members.pending);
     }).catch(function () {
@@ -127,9 +187,9 @@
      past lesson 8 as having opened exactly 8. */
   Members.setProgress = function (n) {
     n = Math.max(0, Math.min(99, n | 0));
-    if (Members.pending === n) return;
+    if (Members.pending === n) return Promise.resolve();
     Members.pending = n;
-    write(n);
+    return write(n);
   };
 
   global.Members = Members;

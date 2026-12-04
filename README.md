@@ -231,6 +231,7 @@ so the dynamics lesson validates on bond fluctuations instead and says why.
 | `members.js` | the optional member counter |
 | `supabase-config.js` | where the two Supabase keys go, empty by default |
 | `supabase-setup.sql` | the table and security policies, to paste into Supabase |
+| `test/members.test.js` | the counter's failure paths, against a stubbed `fetch` |
 
 ## Counting members
 
@@ -244,6 +245,19 @@ stay in their own browser.
 Two requests do the whole job, an anonymous sign-up and an upsert of that one
 number, so `members.js` calls them directly and no client library is downloaded.
 Nothing here loads from a content delivery network either.
+
+The count is per browser, so it measures use rather than people, and one browser
+can account for two rows at the most. Supabase lets a refresh token be spent only
+once, and a reload or a second tab can spend the same one twice, which leaves that
+browser holding a session it cannot write with. The session is then rebuilt by
+signing in again anonymously, and that is a second row. A browser does this at most
+once, so the count can run slightly high but never multiplies.
+
+`node test/members.test.js` drives all of that against a stubbed `fetch`: an expired
+token, a second tab that has already rotated the session, a refresh that is refused,
+the one-renewal cap, two writes racing, and blank keys. It writes nothing to a real
+project. The refresh path was also checked against the live project by breaking a
+stored access token on purpose; the row came back under the same member id.
 
 The key in `supabase-config.js` is a publishable key, which Supabase builds to sit
 in page source. The row level security in `supabase-setup.sql` is what actually

@@ -1,0 +1,232 @@
+/* Drives members.js against a stubbed fetch, so the recovery ladder is tested
+   without writing a single row to the live Supabase project. */
+'use strict';
+
+global.window = global;
+global.localStorage = {
+  _d: {},
+  getItem: function (k) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : null; },
+  setItem: function (k, v) { this._d[k] = String(v); },
+  removeItem: function (k) { delete this._d[k]; }
+};
+global.DRYLAB_SUPABASE = { url: 'https://example.supabase.co', anonKey: 'sb_publishable_test' };
+
+var CHEMLAB = require('path').join(__dirname, '..');
+require(CHEMLAB + '/members.js');
+var M = global.Members;
+
+var calls;
+function stub(plan) {
+  calls = [];
+  plan.forEach(function (p) { if (p.left === undefined) p.left = p.many ? Infinity : 1; });
+  global.fetch = function (url, opts) {
+    var auth = (opts && opts.headers && opts.headers.Authorization) || '';
+    var token = auth.replace('Bearer ', '');
+    var path = String(url).replace(/^https?:\/\/[^/]+/, '');
+    calls.push({ path: path, token: token, body: opts && opts.body });
+    for (var i = 0; i < plan.length; i++) {
+      var p = plan[i];
+      if (p.left <= 0) continue;
+      if (path.indexOf(p.match) < 0) continue;
+      if (p.token !== undefined && p.token !== token) continue;
+      p.left--;
+      return Promise.resolve({
+        ok: p.status >= 200 && p.status < 300,
+        status: p.status,
+        json: function () { return Promise.resolve(p.body || {}); }
+      });
+    }
+    return Promise.resolve({ ok: false, status: 599, json: function () { return Promise.resolve({}); } });
+  };
+}
+
+function reset(mem, store) {
+  M.active = true;
+  M.userId = mem.userId;
+  M.token = mem.token;
+  M.refresh = mem.refresh;
+  M.pending = null;
+  M.renewed = !!mem.renewed;
+  localStorage._d = {};
+  if (store) localStorage.setItem('drylab-member', JSON.stringify(store));
+}
+
+function stored() {
+  var raw = localStorage.getItem('drylab-member');
+  return raw ? JSON.parse(raw) : null;
+}
+
+function paths() { return calls.map(function (c) { return c.path.split('?')[0]; }); }
+function count(sub) {
+  return calls.filter(function (c) { return c.path.indexOf(sub) >= 0; }).length;
+}
+
+var fails = 0;
+function check(name, got, want) {
+  var ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) fails++;
+  console.log((ok ? '  ok   ' : '  FAIL ') + name +
+    (ok ? '' : '\n         got  ' + JSON.stringify(got) + '\n         want ' + JSON.stringify(want)));
+}
+
+var SESSION2 = { user: { id: 'U1' }, access_token: 'T2', refresh_token: 'R2' };
+var NEWUSER = { user: { id: 'U2' }, access_token: 'T3', refresh_token: 'R3' };
+
+function main() {
+  var t = Promise.resolve();
+
+  /* 1. The ordinary case: the hour-old access token is refused, one refresh
+        fixes it, and no new user is created. */
+  t = t.then(function () {
+    console.log('\n1. expired access token, refresh works');
+    reset({ userId: 'U1', token: 'T1', refresh: 'R1' },
+          { userId: 'U1', token: 'T1', refresh: 'R1' });
+    stub([
+      { match: '/rest/v1/members', token: 'T1', status: 401 },
+      { match: '/auth/v1/token', status: 200, body: SESSION2 },
+      { match: '/rest/v1/members', token: 'T2', status: 201 }
+    ]);
+    return M.setProgress(5).then(function () {
+      check('request sequence', paths(),
+        ['/rest/v1/members', '/auth/v1/token', '/rest/v1/members']);
+      check('no new anonymous user', count('/auth/v1/signup'), 0);
+      check('token in memory rotated', M.token, 'T2');
+      check('refresh token saved', stored().refresh, 'R2');
+      check('renewed flag not set', stored().renewed, 0);
+    });
+  });
+
+  /* 2. The race this fix is about, caught early: another tab already rotated the
+        session, so the good token is in localStorage and no refresh is spent. */
+  t = t.then(function () {
+    console.log('\n2. another tab already rotated the session');
+    reset({ userId: 'U1', token: 'T1', refresh: 'R1' },
+          { userId: 'U1', token: 'T9', refresh: 'R9' });
+    stub([
+      { match: '/rest/v1/members', token: 'T1', status: 401 },
+      { match: '/rest/v1/members', token: 'T9', status: 201 }
+    ]);
+    return M.setProgress(6).then(function () {
+      check('request sequence', paths(), ['/rest/v1/members', '/rest/v1/members']);
+      check('no refresh token spent', count('/auth/v1/token'), 0);
+      check('no new anonymous user', count('/auth/v1/signup'), 0);
+      check('adopted the stored token', M.token, 'T9');
+    });
+  });
+
+  /* 3. The stuck browser: the refresh token was already spent, so the session is
+        dead for good and only a new anonymous user can write. */
+  t = t.then(function () {
+    console.log('\n3. refresh refused, so the session is spent');
+    reset({ userId: 'U1', token: 'T1', refresh: 'R1' },
+          { userId: 'U1', token: 'T1', refresh: 'R1' });
+    stub([
+      { match: '/rest/v1/members', token: 'T1', status: 401 },
+      { match: '/auth/v1/token', status: 400 },
+      { match: '/auth/v1/signup', status: 200, body: NEWUSER },
+      { match: '/rest/v1/members', token: 'T3', status: 201 }
+    ]);
+    return M.setProgress(7).then(function () {
+      check('request sequence', paths(),
+        ['/rest/v1/members', '/auth/v1/token', '/auth/v1/signup', '/rest/v1/members']);
+      check('writes as the new user', M.userId, 'U2');
+      check('new session saved', [stored().userId, stored().refresh], ['U2', 'R3']);
+      check('renewed flag persisted', stored().renewed, 1);
+      check('progress reached the table', JSON.parse(calls[3].body).modules_done, 7);
+    });
+  });
+
+  /* 4. The cap: a browser that has already signed in again does not do it twice,
+        because each one is another row in a table that counts people. */
+  t = t.then(function () {
+    console.log('\n4. the one-renewal cap holds');
+    reset({ userId: 'U2', token: 'T3', refresh: 'R3', renewed: true },
+          { userId: 'U2', token: 'T3', refresh: 'R3', renewed: 1 });
+    stub([
+      { match: '/rest/v1/members', token: 'T3', status: 401 },
+      { match: '/auth/v1/token', status: 400 },
+      { match: '/auth/v1/signup', status: 200, body: NEWUSER }
+    ]);
+    return M.setProgress(8).then(function () {
+      check('request sequence', paths(), ['/rest/v1/members', '/auth/v1/token']);
+      check('no second anonymous user', count('/auth/v1/signup'), 0);
+      check('user id unchanged', M.userId, 'U2');
+    });
+  });
+
+  /* 5. Two writes in flight at once must not spend two refresh tokens, which is
+        the thing that created the dead sessions in the first place. */
+  t = t.then(function () {
+    console.log('\n5. concurrent writes spend one refresh token');
+    reset({ userId: 'U1', token: 'T1', refresh: 'R1' },
+          { userId: 'U1', token: 'T1', refresh: 'R1' });
+    stub([
+      { match: '/rest/v1/members', token: 'T1', status: 401, many: true },
+      { match: '/auth/v1/token', status: 200, body: SESSION2 },
+      { match: '/rest/v1/members', token: 'T2', status: 201, many: true }
+    ]);
+    return Promise.all([M.setProgress(3), M.setProgress(4)]).then(function () {
+      check('exactly one refresh', count('/auth/v1/token'), 1);
+      check('no new anonymous user', count('/auth/v1/signup'), 0);
+      check('both writes landed', count('/rest/v1/members'), 4);
+    });
+  });
+
+  /* 6. A failure that is not an expired token must not burn the one renewal. */
+  t = t.then(function () {
+    console.log('\n6. a 403 is not treated as a dead session');
+    reset({ userId: 'U1', token: 'T1', refresh: 'R1' },
+          { userId: 'U1', token: 'T1', refresh: 'R1' });
+    stub([
+      { match: '/rest/v1/members', token: 'T1', status: 403 },
+      { match: '/auth/v1/signup', status: 200, body: NEWUSER }
+    ]);
+    return M.setProgress(9).then(function () {
+      check('request sequence', paths(), ['/rest/v1/members']);
+      check('no refresh', count('/auth/v1/token'), 0);
+      check('no new anonymous user', count('/auth/v1/signup'), 0);
+      check('renewal still available', M.renewed, false);
+    });
+  });
+
+  /* 7. Two writes racing while the refresh is refused must sign in again ONCE.
+        Two sign-ups here would mean two extra rows for one browser. */
+  t = t.then(function () {
+    console.log('\n7. racing writes with a dead refresh sign in again once');
+    reset({ userId: 'U1', token: 'T1', refresh: 'R1' },
+          { userId: 'U1', token: 'T1', refresh: 'R1' });
+    stub([
+      { match: '/rest/v1/members', token: 'T1', status: 401, many: true },
+      { match: '/auth/v1/token', status: 400, many: true },
+      { match: '/auth/v1/signup', status: 200, body: NEWUSER, many: true },
+      { match: '/rest/v1/members', token: 'T3', status: 201, many: true }
+    ]);
+    return Promise.all([M.setProgress(3), M.setProgress(4)]).then(function () {
+      check('exactly one anonymous sign-up', count('/auth/v1/signup'), 1);
+      check('exactly one refresh attempt', count('/auth/v1/token'), 1);
+      check('writes as the new user', M.userId, 'U2');
+      check('renewal recorded once', stored().renewed, 1);
+    });
+  });
+
+  /* 8. Blank keys must still do nothing at all, which is how the lab runs with
+        tracking off. */
+  t = t.then(function () {
+    console.log('\n8. blank keys do nothing');
+    var keep = global.DRYLAB_SUPABASE;
+    global.DRYLAB_SUPABASE = { url: '', anonKey: '' };
+    reset({ userId: 'U1', token: 'T1', refresh: 'R1' }, null);
+    stub([{ match: '/', status: 201, many: true }]);
+    return M.setProgress(4).then(function () {
+      check('no requests at all', calls.length, 0);
+      global.DRYLAB_SUPABASE = keep;
+    });
+  });
+
+  return t.then(function () {
+    console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
+    process.exit(fails ? 1 : 0);
+  });
+}
+
+main();

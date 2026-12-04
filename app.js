@@ -461,8 +461,6 @@
       left += m.mins;
     });
     var d = doneCount();
-    var M = window.Members;
-    var offer = !!(M && M.available() && !M.email);
     if (!next) {
       el.innerHTML = '<a class="btn primary big" href="#capstone">Back to the capstone' +
         icon('right') + '</a>' +
@@ -474,13 +472,8 @@
       (d ? 'Continue with lesson ' + (idx(next.id) + 1) : 'Start lesson 1') +
       icon('right') + '</a>' +
       '<span style="align-self:center;color:var(--muted);font-size:14px">' +
-      (d ? d + ' of ' + MODULES.length + ' done, about ' + fmtMins(left) + ' left.' +
-           (offer ? ' <button type="button" class="linkish" data-acct="signup">Save your ' +
-             'progress</button>' : '')
-         : 'No sign-up required. Everything runs in this tab.' +
-           (offer ? '<br><button type="button" class="linkish" data-acct="signup">Make a ' +
-             'free account</button> if you want your progress kept across computers.' : '')) +
-      '</span>';
+      (d ? d + ' of ' + MODULES.length + ' done, about ' + fmtMins(left) + ' left'
+         : 'No sign-up required. Everything runs in this tab.') + '</span>';
   }
 
   function updateMeters() {
@@ -592,7 +585,6 @@
       if (done[id]) delete done[id]; else done[id] = 1;
       store('done', JSON.stringify(done));
       paint();
-      report();
     });
   }
 
@@ -622,7 +614,7 @@
     if (id !== 'home') {
       visited[id] = 1;
       store('visited', JSON.stringify(visited));
-      report();
+      if (window.Members) window.Members.setProgress(Object.keys(visited).length);
     }
     paint();
     document.body.classList.remove('nav-open');
@@ -2939,219 +2931,6 @@
     }).catch(function () { });
   }
 
-  // ----------------------------------------------------------------- account
-
-  /* Progress goes to members.js from here and nowhere else. The number is what the
-     anonymous counter has always sent. The two lists leave the browser only for a
-     student who made an account, and members.js is what enforces that.
-
-     This also runs once at boot. Before it did, a returning visitor who landed on
-     the course page sent 0, because only opening a lesson set the number, and the
-     upsert overwrote their real count until they opened one again. */
-  function report() {
-    if (!window.Members) return;
-    window.Members.setProgress(Object.keys(visited).length,
-      { visited: Object.keys(visited), done: Object.keys(done) });
-  }
-
-  /* Picks up ticks another tab wrote. A browser that blocks storage reads back
-     nothing at all, and that must not wipe the ticks held in memory. */
-  function reloadProgress() {
-    var v = store('visited'), d = store('done');
-    if (v !== null) { try { visited = JSON.parse(v) || {}; } catch (e) { } }
-    if (d !== null) { try { done = JSON.parse(d) || {}; } catch (e) { } }
-  }
-
-  /* An account's saved lessons are merged with this browser's, never swapped for
-     them, so a lesson finished before logging in is not lost by logging in. Ids that
-     are not lessons any more are dropped. */
-  function mergeRemote(remote) {
-    var more = false;
-    remote.visited.forEach(function (id) {
-      if (idx(id) >= 0 && !visited[id]) { visited[id] = 1; more = true; }
-    });
-    remote.done.forEach(function (id) {
-      if (idx(id) >= 0 && !done[id]) { done[id] = 1; more = true; }
-    });
-    if (more) {
-      store('visited', JSON.stringify(visited));
-      store('done', JSON.stringify(done));
-      paint();
-    }
-    report();
-  }
-
-  var ACCT = {
-    signup: {
-      title: 'Save your progress',
-      sub: 'An account is optional. It remembers which lessons you have opened and ' +
-        'finished, so you can pick up on another computer. Notes and write-ups stay in ' +
-        'this browser either way.',
-      go: 'Create account', busy: 'Making your account\u2026',
-      fine: 'We keep your email and your list of lessons, and nothing else. There is no ' +
-        'password reset by email yet, so pick a password you will remember.'
-    },
-    login: {
-      title: 'Log in',
-      sub: 'Lessons you have opened or ticked in this browser are added to your account ' +
-        'when you log in.',
-      go: 'Log in', busy: 'Logging in\u2026',
-      fine: 'No account? Every lesson works without one.'
-    },
-    account: {
-      title: 'Your account',
-      fine: 'Logging out clears the lesson ticks from this browser until you log in ' +
-        'again, so the next person at a shared computer starts fresh. Your notes are ' +
-        'not touched.'
-    }
-  };
-
-  function initAccount() {
-    var M = window.Members, btn = $('#acctBtn'), dlg = $('#acct');
-    if (!M || !M.available() || !btn || !dlg || typeof dlg.showModal !== 'function') return;
-
-    var form = $('#acctForm'), email = $('#acctEmail'), pw = $('#acctPw'),
-      err = $('#acctErr'), go = $('#acctGo'), me = $('#acctMe'), ok = $('#acctOk'),
-      tabs = $('#acctTabs'), peek = $('#acctShow');
-    var mode = 'signup';
-
-    function paintButton() {
-      if (M.email) {
-        btn.textContent = M.email.charAt(0).toUpperCase();
-        btn.className = 'acct-btn in';
-        btn.setAttribute('aria-label', 'Your account, logged in as ' + M.email);
-        btn.title = M.email;
-      } else {
-        btn.textContent = M.expired ? 'Log in' : 'Sign up';
-        btn.className = 'acct-btn';
-        btn.setAttribute('aria-label', M.expired ? 'Log in again' : 'Make an account or log in');
-        btn.removeAttribute('title');
-      }
-      btn.hidden = false;
-    }
-
-    function setMode(m) {
-      mode = m;
-      var t = ACCT[m], acct = m === 'account';
-      $('#acctTitle').textContent = t.title;
-      $('#acctSub').innerHTML = acct
-        ? 'Logged in as <b>' + esc(M.email) + '</b>. The lessons you open and mark done ' +
-          'are saved to this account and show up wherever you log in.'
-        : (m === 'login' && M.expired
-          ? 'Your login on this browser ran out. Log in again to keep saving your progress.'
-          : esc(t.sub));
-      $('#acctFine').textContent = t.fine;
-      form.hidden = acct;
-      tabs.hidden = acct;
-      me.hidden = !acct;
-      if (!acct) {
-        go.textContent = t.go;
-        pw.setAttribute('autocomplete', m === 'signup' ? 'new-password' : 'current-password');
-        $$('button', tabs).forEach(function (b) {
-          b.setAttribute('aria-selected', b.getAttribute('data-mode') === m ? 'true' : 'false');
-        });
-        if (m === 'login' && M.expired && !email.value) email.value = M.expired;
-      }
-      err.textContent = '';
-    }
-
-    function open(m) {
-      setMode(M.email ? 'account' : (m || (M.expired ? 'login' : 'signup')));
-      ok.textContent = '';
-      if (!dlg.open) dlg.showModal();
-      if (mode !== 'account') (email.value ? pw : email).focus();
-      else $('#acctDone').focus();
-    }
-
-    function busy(on) {
-      go.disabled = on;
-      email.disabled = on;
-      pw.disabled = on;
-      go.textContent = on ? ACCT[mode].busy : ACCT[mode].go;
-    }
-
-    btn.addEventListener('click', function () { open(); });
-    document.addEventListener('click', function (ev) {
-      var a = ev.target && ev.target.closest && ev.target.closest('[data-acct]');
-      if (!a) return;
-      ev.preventDefault();
-      open(a.getAttribute('data-acct'));
-    });
-    $$('button', tabs).forEach(function (b) {
-      b.addEventListener('click', function () {
-        setMode(b.getAttribute('data-mode'));
-        (email.value ? pw : email).focus();
-      });
-    });
-    $('#acctClose').addEventListener('click', function () { dlg.close(); });
-    $('#acctDone').addEventListener('click', function () { dlg.close(); });
-    // a click that lands on the dialog element itself is a click on the backdrop
-    dlg.addEventListener('click', function (ev) { if (ev.target === dlg) dlg.close(); });
-    dlg.addEventListener('close', function () { pw.value = ''; busy(false); });
-
-    peek.addEventListener('click', function () {
-      var vis = pw.type === 'password';
-      pw.type = vis ? 'text' : 'password';
-      peek.textContent = vis ? 'Hide' : 'Show';
-      pw.focus();
-    });
-
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var e = email.value.trim(), p = pw.value;
-      if (!e) { err.textContent = 'Enter your email address.'; email.focus(); return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) {
-        err.textContent = 'That does not look like an email address.'; email.focus(); return;
-      }
-      if (mode === 'signup' && p.length < 6) {
-        err.textContent = 'Use at least 6 characters for the password.'; pw.focus(); return;
-      }
-      if (!p) { err.textContent = 'Enter your password.'; pw.focus(); return; }
-
-      var was = mode;
-      err.textContent = '';
-      busy(true);
-      (was === 'signup' ? M.signUp(e, p) : M.signIn(e, p)).then(function () {
-        busy(false);
-        pw.value = '';
-        setMode('account');
-        ok.textContent = was === 'signup'
-          ? 'Account made. Your progress saves to it from now on.'
-          : 'Logged in. Your lessons from here and from your account are combined.';
-        $('#acctDone').focus();
-      }, function (x) {
-        busy(false);
-        err.textContent = (x && x.message) || 'Something went wrong. Try again.';
-        if (x && (x.code === 'email_exists' || x.code === 'user_already_exists')) {
-          setMode('login');
-          err.textContent = x.message;
-        }
-        pw.focus();
-      });
-    });
-
-    $('#acctOut').addEventListener('click', function () {
-      M.signOut();
-      visited = {};
-      done = {};
-      store('visited', '{}');
-      store('done', '{}');
-      paint();
-      dlg.close();
-    });
-
-    /* members.js calls this whenever who is logged in changes, including from
-       another tab, which also rewrote the lesson ticks in localStorage. */
-    M.onChange = function () {
-      paintButton();
-      reloadProgress();
-      paint();
-      if (dlg.open && mode === 'account' && !M.email) setMode('login');
-    };
-    M.onRemote = mergeRemote;
-    paintButton();
-  }
-
   // -------------------------------------------------------------------- boot
 
   function initTheme() {
@@ -3215,9 +2994,14 @@
     });
 
     wakeCapabilities();
-    initAccount();
-    report();
-    if (window.Members) window.Members.init();
+    /* The count is reported once at load as well as on every lesson opened. Without
+       this, a returning visitor who landed on the course page sent 0, because only
+       opening a lesson set the number, and the write replaced their real count until
+       they opened one again. */
+    if (window.Members) {
+      window.Members.setProgress(Object.keys(visited).length);
+      window.Members.init();
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

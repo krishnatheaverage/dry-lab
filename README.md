@@ -1,7 +1,7 @@
 # Dry Lab
 
-A computational chemistry lab that runs in a browser tab. No install, no account
-needed, no glassware. Built for schools that cannot afford a wet lab but can open a laptop.
+A computational chemistry lab that runs in a browser tab. No install, no account,
+no glassware. Built for schools that cannot afford a wet lab but can open a laptop.
 
 **Live: https://drylabchem.com**
 
@@ -228,90 +228,53 @@ so the dynamics lesson validates on bond fluctuations instead and says why.
 | `view3d.js` | the 3D molecule renderer, on a plain canvas |
 | `app.js` | the modules, the charts and the interface |
 | `data/` | the two datasets as CSV |
-| `members.js` | the member counter and the optional account |
+| `members.js` | the member counter |
 | `supabase-config.js` | where the two Supabase keys go, empty by default |
-| `supabase-setup.sql` | the table and security policies, to paste into Supabase |
-| `test/members.test.js` | the counter's failure paths and the account flows, against a stubbed `fetch` |
+| `supabase-setup.sql` | the table and the one function the page calls, to paste into Supabase |
+| `test/members.test.js` | the counter and its failure paths, against a stubbed `fetch` |
 
 ## Counting members
 
-The lab counts how many people use it, and nothing else. This is on.
+The lab counts how many people use it, and nothing else. This is on. There is no
+sign-in and no account, and Supabase Auth is not used at all.
 
-What gets sent: a random id that Supabase generates, and one number for how many
-modules have been opened. What never gets sent: names, emails,
-passwords, notes, written work and dates. A student's notes and capstone report
-stay in their own browser.
+What gets sent: a random id that the browser makes the first time the lab is opened,
+and one number for how many lessons have been opened. What never gets sent: names,
+emails, passwords, notes, written work and dates. A student's notes and capstone
+report stay in their own browser.
 
-Two requests do the whole job, an anonymous sign-up and an upsert of that one
-number, so `members.js` calls them directly and no client library is downloaded.
-Nothing here loads from a content delivery network either.
+One request does the whole job. `members.js` calls a database function,
+`report_progress`, with the id and the number, and the function adds the row or
+updates it. No client library is downloaded, and nothing here loads from a content
+delivery network either.
 
-The count is per browser, so it measures use rather than people, and one browser
-can account for two rows at the most. Supabase lets a refresh token be spent only
-once, and a reload or a second tab can spend the same one twice, which leaves that
-browser holding a session it cannot write with. The session is then rebuilt by
-signing in again anonymously, and that is a second row. A browser does this at most
-once, so the count can run slightly high but never multiplies.
+The count is per browser, so it measures use rather than people: one person on a
+phone and a laptop counts twice, and clearing browser storage starts a new id. A
+browser that refuses to store anything is left out of the count rather than given a
+new row on every visit.
 
-`node test/members.test.js` drives all of that against a stubbed `fetch`: an expired
-token, a second tab that has already rotated the session, a refresh that is refused,
-the one-renewal cap, two writes racing, and blank keys. It writes nothing to a real
-project. The refresh path was also checked against the live project by breaking a
-stored access token on purpose; the row came back under the same member id.
-
-## Optional accounts
-
-A student can make an account with an email and a password, from the button at the
-top right or the link under "Start lesson 1". Nothing asks them to. The account
-remembers which lessons they have opened and marked done, so their ticks follow them
-to another computer. Notes and write-ups still stay in the browser.
-
-An account adds two things to the member's row: the list of lesson ids opened and
-the list marked done. The email and password are held by Supabase Auth in its own
-table and never reach ours.
-
-Signing up does not create a second member. The browser already has an anonymous
-member, and `members.js` turns that user into the account (the email first, then
-the password, which is the order Supabase documents), so the id and the row stay the
-same. Logging in on another computer deletes that computer's anonymous row, so one
-student with an account counts once however many machines they use. Logging out
-clears the lesson ticks from that browser, which suits a shared school computer, and
-the next visit there starts a fresh anonymous member.
-
-Two settings matter. **Authentication → Sign In / Providers → Confirm email** must be
-off, because Supabase's built-in mailer only delivers to the project's own team and a
-student's sign-up would otherwise wait on an email that never arrives. With it off
-there is also no password reset by email; that needs a mail service connected under
-**Authentication → Emails**. The page tells students this when they sign up.
-
-An account whose login can no longer be refreshed is logged out and asked for its
-password, and never falls back to a new anonymous sign-in, which would quietly log the
-student out and start a second row for them. `node test/members.test.js` covers that
-path along with sign-up, a taken email, a wrong password, logging in on a second
-computer and logging out. The whole flow was also driven in a browser against a local
-stand-in for Supabase, before touching the live project.
-
-Count accounts in the SQL editor:
-
-```sql
-select count(*) as accounts from auth.users where email is not null and email <> '';
-```
+`node test/members.test.js` drives `members.js` against a stubbed `fetch`: a first
+visit, a returning browser, a browser carrying a session from the older Supabase Auth
+version (it keeps its id, so its row carries over), a garbled id, storage that is
+refused, the bound on the number, a network failure, and blank keys. It writes
+nothing to a real project.
 
 ## Keys, setup and caveats
 
 The key in `supabase-config.js` is a publishable key, which Supabase builds to sit
-in page source. The row level security in `supabase-setup.sql` is what actually
-protects the table: each member can read, write and delete their own row and no
-other. The delete policy exists for the one case above, a browser dropping its own
-anonymous row when it logs in to an account. Checked against the live project rather
-than assumed for the read and write policies. A second anonymous member asking for the whole table gets back `[]`, and
-writing to somebody else's row returns 403.
+in page source. What protects the table is in `supabase-setup.sql`: row level
+security is on with no policies, and the publishable key has no privileges on the
+table, so the page can neither read nor write it directly. The only way in is
+`report_progress`, which writes one row by id and returns nothing. Nobody can list the
+ids from a browser, and changing someone else's row would mean guessing their random
+id.
 
 To point it at a different project: make one at [supabase.com](https://supabase.com),
-run `supabase-setup.sql` in the SQL editor, turn on **Authentication → Sign In /
-Providers → Anonymous sign-ins**, turn **Confirm email** off on the same page, then put the project URL and the publishable key
-into `supabase-config.js`. Never put a secret key there. Emptying both strings turns
-counting off and the lab goes back to talking to no server at all.
+run `supabase-setup.sql` in the SQL editor, then put the project URL and the
+publishable key into `supabase-config.js`. Leave **Authentication → Sign In /
+Providers → Allow new users to sign up** off, since nothing in the lab signs anyone
+in. Never put a secret key in the config. Emptying both strings turns counting off
+and the lab goes back to talking to no server at all.
 
 Read your numbers in the SQL editor:
 
@@ -320,13 +283,11 @@ select count(*) as members from public.members;
 select modules_done, count(*) from public.members group by 1 order by 1;
 ```
 
-Three honest caveats. Without an account, sign-in is per browser, so one person on a
-phone and a laptop counts twice and clearing browser storage creates a new member; read the number as
-usage, not as a roll call. Although our table holds no dates, Supabase Auth writes
-`created_at` and `last_sign_in_at` on its own `auth.users` table and offers no way
-to disable that. And anonymous sign-up is open to anyone who finds the page, so a
-determined person could run the count up; Supabase suggests a captcha for this, at
-the cost of putting a puzzle in front of every student.
+Two honest caveats. Anyone who finds the page can call `report_progress` with ids of
+their own, so a determined person could run the count up. And although the database
+holds no dates, Supabase keeps its own request logs for a short time, with the time
+and IP address of each call; that is part of any Supabase project and sits outside
+the tables.
 
 A free Supabase project pauses after a week with no database activity and has a
 500 MB limit. Neither matters much here, and if the project is asleep the lab still

@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dry Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: fixed module rail on the left, one working module to the right.
+   Palette: blue ink on cool paper, chart hues from the validated default set. */
+:root {
+  color-scheme: light;
+  --ground:#f3f6f9; --panel:#ffffff; --panel-2:#eef2f7;
+  --ink:#111a26; --muted:#56687c; --line:#d8e0ea;
+  --accent:#1757ac; --accent-bright:#257de0; --accent-soft:#e4edfa;
+  --s1:#257de0; --s2:#f47230;
+  --pos:#257de0; --neg:#ec4647; --mid:#e9edf2;
+  --good:#0aac23; --warn:#fbb315; --crit:#dc3c3d;
+  --el-o:#c0392b; --el-n:#2566b8; --el-s:#9a7d0a; --el-p:#cc6600;
+  --el-hal:#1f8a4c; --el-metal:#8e44ad; --el-other:#6f7d8c;
+  --display:"Newsreader",Georgia,"Times New Roman",serif;
+  --body:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --r:10px; --shadow:0 1px 2px rgba(17,26,38,.06),0 8px 24px -16px rgba(17,26,38,.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#0d131a; --panel:#141c25; --panel-2:#1b242f;
+    --ink:#e8edf3; --muted:#93a3b5; --line:#263242;
+    --accent:#6aabf1; --accent-bright:#338ced; --accent-soft:#17263a;
+    --s1:#338ced; --s2:#e76624;
+    --pos:#338ced; --neg:#eb6263; --mid:#2c3744;
+    --el-o:#e8766a; --el-n:#6aabf1; --el-s:#d6b94a; --el-p:#f09a4a;
+    --el-hal:#4fbd7c; --el-metal:#b98ae0; --el-other:#9aa8b8;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px -18px rgba(0,0,0,.8);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#0d131a; --panel:#141c25; --panel-2:#1b242f;
+  --ink:#e8edf3; --muted:#93a3b5; --line:#263242;
+  --accent:#6aabf1; --accent-bright:#338ced; --accent-soft:#17263a;
+  --s1:#338ced; --s2:#e76624;
+  --pos:#338ced; --neg:#eb6263; --mid:#2c3744;
+  --el-o:#e8766a; --el-n:#6aabf1; --el-s:#d6b94a; --el-p:#f09a4a;
+  --el-hal:#4fbd7c; --el-metal:#b98ae0; --el-other:#9aa8b8;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px -18px rgba(0,0,0,.8);
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--ground); color:var(--ink);
+  font-family:var(--body); font-size:15px; line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{font-family:var(--display); font-weight:600; text-wrap:balance; margin:0; line-height:1.25}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent-bright); outline-offset:2px; border-radius:4px}
+.num{font-variant-numeric:tabular-nums}
+code,kbd,.mono{font-family:var(--mono)}
+
+/* ---------- frame ---------- */
+.top{
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:14px 16px; border-bottom:1px solid var(--line);
+  background:var(--panel); position:sticky; top:0; z-index:20;
+}
+.brand{display:flex; align-items:baseline; gap:10px; margin-right:auto}
+.brand h1{font-size:21px; letter-spacing:-.01em}
+.brand .tag{color:var(--muted); font-size:13px}
+.flask{width:22px;height:22px;flex:none}
+.top .right{display:flex; gap:8px; align-items:center}
+
+.shell{display:flex; align-items:flex-start; gap:0; min-height:0}
+.rail{
+  flex:0 0 250px; border-right:1px solid var(--line); background:var(--panel);
+  padding:16px 12px 40px; position:sticky; top:63px; align-self:flex-start;
+  max-height:calc(100dvh - 63px); overflow-y:auto;
+}
+.rail h2{font-size:11px; letter-spacing:.09em; text-transform:uppercase;
+  color:var(--muted); font-family:var(--body); font-weight:600; margin:0 8px 10px}
+.rail ol{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px}
+.rail a{
+  display:flex; gap:10px; align-items:flex-start; padding:8px 10px; border-radius:8px;
+  color:var(--ink); text-decoration:none; font-size:14px; line-height:1.35;
+}
+.rail a:hover{background:var(--panel-2)}
+.rail a[aria-current="true"]{background:var(--accent-soft); color:var(--accent); font-weight:500}
+.rail .n{
+  flex:none; width:20px; height:20px; border-radius:50%; border:1px solid var(--line);
+  display:grid; place-items:center; font-size:11px; font-variant-numeric:tabular-nums;
+  color:var(--muted); margin-top:1px;
+}
+.rail a[aria-current="true"] .n{border-color:var(--accent); color:var(--accent)}
+.rail .n.done{background:var(--good); border-color:var(--good); color:#fff}
+.rail .foot{margin:18px 8px 0; padding-top:14px; border-top:1px solid var(--line);
+  font-size:12px; color:var(--muted)}
+
+main{flex:1 1 auto; min-width:0; padding:26px 16px 80px; max-width:1060px; margin:0 auto}
+.module{display:none}
+.module.on{display:block}
+.module > header{margin-bottom:20px}
+.eyebrow{font-size:11px; letter-spacing:.09em; text-transform:uppercase; color:var(--accent);
+  font-weight:600; margin-bottom:6px}
+.module > header h2{font-size:28px; letter-spacing:-.015em}
+.lede{color:var(--muted); max-width:66ch; margin:8px 0 0; font-size:15.5px}
+
+/* ---------- pieces ---------- */
+.card{background:var(--panel); border:1px solid var(--line); border-radius:var(--r);
+  padding:16px; box-shadow:var(--shadow)}
+.card > h3{font-size:16px; margin-bottom:4px}
+.card > .hint{color:var(--muted); font-size:13px; margin:0 0 12px}
+.grid{display:grid; gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+.stack{display:flex; flex-direction:column; gap:14px}
+.spacer{height:14px}
+
+button,.btn{
+  font:inherit; font-size:13.5px; font-weight:500; padding:7px 13px; border-radius:7px;
+  border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer;
+}
+button:hover,.btn:hover{border-color:var(--accent); color:var(--accent)}
+button.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+button.primary:hover{background:var(--accent-bright); border-color:var(--accent-bright); color:#fff}
+button:disabled{opacity:.5; cursor:not-allowed}
+button.chip{padding:4px 10px; font-size:12.5px; border-radius:20px; font-family:var(--mono)}
+button.ghost{border-color:transparent; background:var(--panel-2)}
+
+input[type=text],input[type=number],select,textarea{
+  font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:7px;
+  background:var(--panel); color:var(--ink); width:100%;
+}
+input[type=text].mono,textarea.mono{font-family:var(--mono); font-size:14px}
+textarea{min-height:92px; resize:vertical; line-height:1.55}
+label.field{display:flex; flex-direction:column; gap:5px; font-size:12.5px; color:var(--muted); font-weight:500}
+input[type=range]{width:100%; accent-color:var(--accent-bright)}
+.checks{display:grid; grid-template-columns:repeat(auto-fit,minmax(168px,1fr)); gap:4px 12px}
+.checks label{display:flex; gap:7px; align-items:center; font-size:13px; cursor:pointer}
+.checks input{accent-color:var(--accent-bright); flex:none}
+
+table{border-collapse:collapse; width:100%; font-size:13.5px}
+th,td{text-align:left; padding:6px 10px; border-bottom:1px solid var(--line)}
+th{font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600}
+td.n,th.n{text-align:right; font-variant-numeric:tabular-nums; font-family:var(--mono)}
+tbody tr:hover{background:var(--panel-2)}
+.scroll{overflow-x:auto; overflow-y:auto; -webkit-overflow-scrolling:touch}
+.tall{max-height:330px}
+
+.tile{background:var(--panel-2); border-radius:9px; padding:11px 13px}
+.tile .k{font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600}
+.tile .v{font-family:var(--mono); font-size:21px; font-variant-numeric:tabular-nums; line-height:1.3}
+.tile .u{font-size:12px; color:var(--muted)}
+
+.pill{display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:20px;
+  font-size:12px; font-weight:500; border:1px solid var(--line)}
+.pill.ok{color:var(--good); border-color:color-mix(in srgb,var(--good) 45%,transparent)}
+.pill.no{color:var(--crit); border-color:color-mix(in srgb,var(--crit) 45%,transparent)}
+.pill.warn{color:var(--warn); border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+
+.note{border-left:3px solid var(--accent); background:var(--accent-soft);
+  padding:11px 14px; border-radius:0 8px 8px 0; font-size:14px}
+.note.alert{border-left-color:var(--warn); background:color-mix(in srgb,var(--warn) 11%,var(--panel))}
+.note strong{font-weight:600}
+
+.struct{background:var(--panel); border:1px solid var(--line); border-radius:9px; display:block}
+.err{color:var(--crit); font-size:13px; font-family:var(--mono)}
+.loading{color:var(--muted); font-size:13px}
+
+.syntax{display:grid; gap:0; font-size:13.5px}
+.syntax > div{display:grid; grid-template-columns:minmax(96px,auto) 1fr; gap:14px;
+  padding:7px 0; border-bottom:1px solid var(--line)}
+.syntax > div:last-child{border-bottom:0}
+.syntax code{color:var(--accent); font-size:13px}
+
+canvas{display:block; width:100%; max-width:100%}
+.chartwrap{position:relative}
+.tipbox{
+  position:absolute; pointer-events:none; opacity:0; transition:opacity .1s;
+  background:var(--panel); border:1px solid var(--line); border-radius:7px;
+  padding:6px 9px; font-size:12px; box-shadow:var(--shadow); z-index:5; max-width:230px;
+}
+.tipbox.on{opacity:1}
+.legend{display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; color:var(--muted)}
+.legend span{display:inline-flex; gap:6px; align-items:center}
+figcaption{font-size:12.5px; color:var(--muted); margin-top:8px}
+
+.cm{display:grid; grid-template-columns:auto 1fr 1fr; gap:3px; font-size:13px; max-width:430px}
+.cm div{padding:9px 11px; border-radius:6px; background:var(--panel-2)}
+.cm .hd{background:transparent; color:var(--muted); font-size:11px; text-transform:uppercase;
+  letter-spacing:.05em; font-weight:600; display:flex; align-items:flex-end}
+.cm .cell{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.cm .cell b{font-size:17px; display:block}
+.cm .cell small{color:var(--muted); font-size:11px}
+.cm .tp{background:color-mix(in srgb,var(--good) 16%,var(--panel-2))}
+.cm .tn{background:color-mix(in srgb,var(--good) 8%,var(--panel-2))}
+.cm .fp{background:color-mix(in srgb,var(--warn) 18%,var(--panel-2))}
+.cm .fn{background:color-mix(in srgb,var(--crit) 16%,var(--panel-2))}
+
+.tutor{border:1px solid var(--line); border-radius:var(--r); background:var(--panel);
+  padding:14px 16px; box-shadow:var(--shadow)}
+.tutor h3{font-size:15px; display:flex; align-items:center; gap:8px}
+.tutor .ans{margin-top:11px; font-size:14.5px; white-space:pre-wrap; line-height:1.62}
+.tutor .ans:empty{display:none}
+.tutor .asks{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+
+.steps{counter-reset:s; list-style:none; padding:0; margin:0; display:flex;
+  flex-direction:column; gap:9px; font-size:14px}
+.steps li{counter-increment:s; display:grid; grid-template-columns:22px 1fr; gap:11px}
+.steps li::before{content:counter(s); font-family:var(--mono); font-size:11px; color:var(--accent);
+  border:1px solid var(--line); border-radius:50%; width:20px; height:20px;
+  display:grid; place-items:center; margin-top:2px}
+
+.taskrow{display:grid; grid-template-columns:1fr minmax(150px,200px) auto auto; gap:9px;
+  align-items:center; padding:9px 0; border-bottom:1px solid var(--line)}
+.taskrow:last-child{border-bottom:0}
+.taskrow .q{font-size:14px}
+.taskrow .verdict{font-size:12.5px; min-width:74px}
+
+@media (max-width:860px){
+  .shell{flex-direction:column}
+  .rail{position:static; flex:none; width:100%; max-height:none; border-right:0;
+    border-bottom:1px solid var(--line); padding:12px 16px}
+  .rail ol{flex-direction:row; overflow-x:auto; gap:6px; padding-bottom:4px}
+  .rail a{white-space:nowrap}
+  .rail a span.lbl{display:none}
+  .rail .foot{display:none}
+  main{padding:20px 16px 70px}
+  .module > header h2{font-size:23px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg class="flask" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M9 2.5h6M10 2.5v6.2L4.6 18a2.4 2.4 0 0 0 2.1 3.5h10.6a2.4 2.4 0 0 0 2.1-3.5L14 8.7V2.5"
+        stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M6.6 14.5h10.8" stroke="var(--accent-bright)" stroke-width="1.6"/>
+      <circle cx="10" cy="17.6" r="1.1" fill="var(--accent-bright)"/>
+      <circle cx="13.6" cy="19" r=".8" fill="var(--accent-bright)"/>
+    </svg>
+    <h1>Dry Lab</h1>
+    <span class="tag">computational chemistry, no glassware</span>
+  </div>
+  <div class="right">
+    <button id="themeBtn" class="ghost" title="Switch between light and dark">Dark</button>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="rail" aria-label="Modules">
+    <h2>Modules</h2>
+    <ol id="railList"></ol>
+    <div class="foot">
+      Data: ESOL (Delaney 2004), 1&nbsp;128 measured water solubilities.
+      Tox21, 7&nbsp;980 compounds across 12 assays. Both public, both loaded in full.
+    </div>
+  </nav>
+
+  <main id="main">
+
+  <!-- ============ 1 ============ -->
+  <section class="module" id="smiles">
+    <header>
+      <div class="eyebrow">Module 1</div>
+      <h2>Molecules as text</h2>
+      <p class="lede">Chemistry software does not store pictures. It stores strings. SMILES
+      writes a structure as one line of text, and any program can read that line back into
+      atoms and bonds. Everything else in this lab starts here.</p>
+    </header>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Type a molecule</h3>
+        <p class="hint">The drawing updates as you type.</p>
+        <label class="field">SMILES
+          <input type="text" id="s1in" class="mono" value="CC(=O)Oc1ccccc1C(=O)O" spellcheck="false"
+            autocapitalize="off" autocomplete="off">
+        </label>
+        <div id="s1err" class="err" role="alert"></div>
+        <div class="spacer"></div>
+        <div class="row" id="s1presets"></div>
+      </div>
+      <div class="card">
+        <h3 id="s1name">Structure</h3>
+        <p class="hint" id="s1sub">Aromatic rings carry the circle that textbooks use.</p>
+        <div id="s1draw"></div>
+        <div class="spacer"></div>
+        <div class="grid g3" id="s1tiles"></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>The rules, all of them</h3>
+        <p class="hint">SMILES has a small grammar. These eight rules cover almost everything
+        you will meet in a school dataset.</p>
+        <div class="syntax">
+          <div><code>C N O S</code><span>One letter per atom. Hydrogens fill the spare valences
+            on their own, so <code>C</code> means methane.</span></div>
+          <div><code>CCC</code><span>Atoms written in a row are bonded in a row. Propane.</span></div>
+          <div><code>CC(C)C</code><span>Brackets hang a branch off the atom before them.
+            2-methylpropane.</span></div>
+          <div><code>C=C &nbsp;C#N</code><span>An equals sign is a double bond, a hash is a triple
+            bond. Ethene, then hydrogen cyanide.</span></div>
+          <div><code>C1CCCCC1</code><span>A matching pair of digits closes a ring.
+            Cyclohexane.</span></div>
+          <div><code>c1ccccc1</code><span>Lowercase marks an aromatic ring. Benzene.</span></div>
+          <div><code>[NH4+] [O-]</code><span>Square brackets spell out hydrogens and charge when
+            the defaults are wrong.</span></div>
+          <div><code>[Na+].[Cl-]</code><span>A full stop separates pieces that are not bonded.
+            Sodium chloride.</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>What the parser saw</h3>
+        <p class="hint">Every atom, with the hydrogens it worked out and the rings it belongs to.</p>
+        <div class="scroll tall"><table id="s1atoms"></table></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Write these yourself</h3>
+      <p class="hint">Any correct SMILES passes. The check compares the formula, ring count and
+      aromatic ring count, so there is more than one right answer.</p>
+      <div id="s1tasks"></div>
+    </div>
+    <div class="spacer"></div>
+    <div id="tutor-smiles"></div>
+  </section>
+
+  <!-- ============ 2 ============ -->
+  <section class="module" id="descriptors">
+    <header>
+      <div class="eyebrow">Module 2</div>
+      <h2>Numbers from a structure</h2>
+      <p class="lede">A descriptor is a number you can compute from the structure alone, with no
+      experiment. Count the oxygens, add up the atomic weights, measure how much of the surface
+      is polar. These counts are the only thing the models in this lab ever see.</p>
+    </header>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Molecule A</h3>
+        <label class="field">SMILES
+          <input type="text" id="d2a" class="mono" value="CN1C=NC2=C1C(=O)N(C)C(=O)N2C" spellcheck="false"
+            autocapitalize="off" autocomplete="off">
+        </label>
+        <div id="d2aerr" class="err"></div>
+        <div id="d2adraw"></div>
+      </div>
+      <div class="card">
+        <h3>Molecule B</h3>
+        <label class="field">SMILES
+          <input type="text" id="d2b" class="mono" value="CCCCCCCCCCCCCC" spellcheck="false"
+            autocapitalize="off" autocomplete="off">
+        </label>
+        <div id="d2berr" class="err"></div>
+        <div id="d2bdraw"></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Side by side</h3>
+      <p class="hint">Caffeine against tetradecane to start with. One dissolves in water, one does
+      not, and the numbers say why before you know any thermodynamics.</p>
+      <div class="scroll"><table id="d2table"></table></div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Lipinski's rule of five</h3>
+        <p class="hint">A rough filter from 1997 for whether a molecule could work as a pill you
+        swallow. Breaking two or more rules is the warning sign.</p>
+        <div id="d2lip"></div>
+      </div>
+      <div class="card">
+        <h3>Is this code right?</h3>
+        <p class="hint">Fair question. The solubility file ships with descriptors computed by
+        other software, so every molecule in it is a test case. Run on all 1&nbsp;128:</p>
+        <div class="scroll"><table id="d2valid"></table></div>
+        <figcaption>The four ring disagreements are cage compounds (mirex, kepone, cineole) where
+        the two programs count bridged rings differently. The rotatable-bond and surface-area
+        gaps are sulfur groups and one N-oxide. Molecular weight agrees on every molecule.</figcaption>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div id="tutor-descriptors"></div>
+  </section>
+
+  <!-- ============ 3 ============ -->
+  <section class="module" id="explore">
+    <header>
+      <div class="eyebrow">Module 3</div>
+      <h2>Look at the data first</h2>
+      <p class="lede">These are real measurements: 1&nbsp;128 compounds whose water solubility
+      somebody sat down and measured. Solubility is reported as log S, the base-10 logarithm of
+      how many moles dissolve in a litre. Before fitting anything, find out what the numbers
+      look like.</p>
+    </header>
+
+    <div class="grid g3" id="x3tiles"></div>
+    <div class="spacer"></div>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>One descriptor against solubility</h3>
+        <p class="hint">Pick a descriptor for the horizontal axis. Hover a point to see which
+        compound it is.</p>
+        <div class="row">
+          <label class="field" style="flex:1 1 180px">Horizontal axis
+            <select id="x3sel"></select>
+          </label>
+          <label class="field" style="flex:0 0 120px">Scale
+            <select id="x3log"><option value="0">linear</option><option value="1">log x</option></select>
+          </label>
+        </div>
+        <div class="spacer"></div>
+        <div class="chartwrap">
+          <canvas id="x3scatter" height="330"></canvas>
+          <div class="tipbox" id="x3tip"></div>
+        </div>
+        <figcaption id="x3cap"></figcaption>
+      </div>
+      <div class="card">
+        <h3>How solubility is spread out</h3>
+        <p class="hint">Counts of compounds per 0.5 log unit. The tail on the left is the trouble:
+        those compounds barely dissolve at all.</p>
+        <div class="chartwrap"><canvas id="x3hist" height="330"></canvas></div>
+        <figcaption>A log S of 0 means one mole per litre. A log S of -8 means ten nanomoles per
+        litre, about one grain of sugar in a swimming pool.</figcaption>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Which descriptor tracks solubility best?</h3>
+      <p class="hint">Correlation of each descriptor with log S across all 1&nbsp;128 compounds.
+      Click a row to put it on the scatter above.</p>
+      <div class="scroll tall"><table id="x3rank"></table></div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Browse the compounds</h3>
+      <p class="hint">Search by name or SMILES. Click a row to draw it.</p>
+      <div class="row">
+        <input type="text" id="x3find" placeholder="caffeine, benzene, Cl..." style="flex:1 1 220px">
+        <button id="x3dl">Download the table as CSV</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="grid g2">
+        <div class="scroll tall"><table id="x3table"></table></div>
+        <div><div id="x3draw"></div><div id="x3drawinfo" class="loading"></div></div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div id="tutor-explore"></div>
+  </section>
+
+  <!-- ============ 4 ============ -->
+  <section class="module" id="first-model">
+    <header>
+      <div class="eyebrow">Module 4</div>
+      <h2>One line through the data</h2>
+      <p class="lede">The simplest model there is: pick one descriptor, draw the straight line
+      that comes closest to every point, and read predictions off it. Least squares finds that
+      line in one calculation. Gradient descent finds the same line by walking downhill, which
+      is how every neural network is trained.</p>
+    </header>
+
+    <div class="card">
+      <div class="row">
+        <label class="field" style="flex:1 1 200px">Descriptor
+          <select id="m4sel"></select>
+        </label>
+        <label class="field" style="flex:0 0 150px">Gradient steps: <span id="m4steps" class="num">0</span>
+          <input type="range" id="m4range" min="0" max="200" value="0" step="1">
+        </label>
+        <button id="m4run" class="primary">Run gradient descent</button>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>The fit</h3>
+        <p class="hint" id="m4eq"></p>
+        <div class="chartwrap">
+          <canvas id="m4plot" height="320"></canvas>
+          <div class="tipbox" id="m4tip"></div>
+        </div>
+        <div class="legend" style="margin-top:9px">
+          <span><i class="dot" style="background:var(--s1)"></i>measured compounds</span>
+          <span><i class="dot" style="background:var(--s2)"></i>the fitted line</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Walking downhill</h3>
+        <p class="hint">Mean squared error after each step. The curve flattens when the line stops
+        improving.</p>
+        <div class="chartwrap"><canvas id="m4loss" height="320"></canvas></div>
+        <figcaption id="m4losscap">Press Run to watch 200 steps.</figcaption>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g3" id="m4tiles"></div>
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>What the three numbers mean</h3>
+      <div class="syntax">
+        <div><code>R&sup2;</code><span>The share of the variation the line explains. 1.0 is perfect,
+          0.0 is no better than always guessing the average, and a negative value means worse than
+          that.</span></div>
+        <div><code>RMSE</code><span>Root mean squared error, in log units. An RMSE of 1.0 means a
+          typical prediction is off by a factor of ten in concentration.</span></div>
+        <div><code>MAE</code><span>Mean absolute error. Smaller than RMSE whenever a few compounds
+          are badly wrong, so comparing the two tells you whether the errors are even or
+          lumpy.</span></div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div id="tutor-first-model"></div>
+  </section>
+
+  <!-- ============ 5 ============ -->
+  <section class="module" id="train-test">
+    <header>
+      <div class="eyebrow">Module 5</div>
+      <h2>Hold some data back</h2>
+      <p class="lede">A model scored on the data it was fitted to will flatter you. Keep part of
+      the dataset aside, fit on the rest, and score on the part the model never saw. That gap
+      between the two scores is the whole reason machine learning has a method at all.</p>
+    </header>
+
+    <div class="card">
+      <h3>Choose the features</h3>
+      <p class="hint">Every box you tick is one more column the model may use.</p>
+      <div class="checks" id="m5feats"></div>
+      <div class="spacer"></div>
+      <div class="row">
+        <button id="m5all" class="ghost">All</button>
+        <button id="m5none" class="ghost">None</button>
+        <button id="m5size" class="ghost">Size only</button>
+        <button id="m5polar" class="ghost">Polarity only</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="grid g3">
+        <label class="field">Test share: <span id="m5splitv" class="num">20%</span>
+          <input type="range" id="m5split" min="10" max="50" value="20" step="5">
+        </label>
+        <label class="field">Ridge penalty &lambda;: <span id="m5lamv" class="num">1</span>
+          <input type="range" id="m5lam" min="0" max="8" value="3" step="1">
+        </label>
+        <label class="field">Split seed
+          <input type="number" id="m5seed" value="7" min="1" max="999">
+        </label>
+      </div>
+      <div class="spacer"></div>
+      <button id="m5run" class="primary">Fit the model</button>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g3" id="m5tiles"></div>
+    <div class="spacer"></div>
+    <div id="m5warn"></div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Predicted against measured</h3>
+        <p class="hint">Test compounds only. The diagonal is a perfect prediction.</p>
+        <div class="chartwrap">
+          <canvas id="m5plot" height="330"></canvas>
+          <div class="tipbox" id="m5tip"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>What the model leans on</h3>
+        <p class="hint">Weight given to each feature, after putting them all on the same scale.
+        Blue pushes solubility up, red pushes it down.</p>
+        <div id="m5coef"></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Try this</h3>
+      <ol class="steps">
+        <li>Tick every feature and set &lambda; to 0. The fit falls apart, and the warning above
+        explains why: molecular weight, heavy atoms and carbon count are almost the same column
+        three times over, so there is no single best answer.</li>
+        <li>Raise &lambda; to 1. Nearly all the accuracy comes back. The penalty breaks the tie by
+        preferring small weights.</li>
+        <li>Push &lambda; to 1000. Both scores sink together, because now the penalty matters more
+        than the data.</li>
+        <li>Change the seed a few times with a 20% test share. Watch how much the test score moves
+        on its own. That spread is why one split is never enough evidence.</li>
+      </ol>
+    </div>
+    <div class="spacer"></div>
+    <div id="tutor-train-test"></div>
+  </section>
+
+  <!-- ============ 6 ============ -->
+  <section class="module" id="failures">
+    <header>
+      <div class="eyebrow">Module 6</div>
+      <h2>Read the errors</h2>
+      <p class="lede">An average score hides everything interesting. The compounds a model gets
+      badly wrong are usually wrong for a chemical reason, and finding that reason is the actual
+      science. Predictions here are out-of-fold, so no compound was in the data used to predict it.</p>
+    </header>
+
+    <div class="card">
+      <div class="row">
+        <button id="m6run" class="primary">Run five-fold cross-validation</button>
+        <span id="m6status" class="loading"></span>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Errors against prediction</h3>
+        <p class="hint">Residual is measured minus predicted. Above zero the model called a
+        compound less soluble than it really is.</p>
+        <div class="chartwrap">
+          <canvas id="m6resid" height="330"></canvas>
+          <div class="tipbox" id="m6tip"></div>
+        </div>
+        <div class="legend" style="margin-top:9px">
+          <span><i class="dot" style="background:var(--pos)"></i>more soluble than predicted</span>
+          <span><i class="dot" style="background:var(--neg)"></i>less soluble than predicted</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>The worst twenty</h3>
+        <p class="hint">Click a row to draw the structure.</p>
+        <div class="scroll tall"><table id="m6table"></table></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3 id="m6drawname">Structure</h3>
+        <div id="m6draw"></div>
+        <div id="m6drawinfo"></div>
+      </div>
+      <div class="card">
+        <h3>Your notebook</h3>
+        <p class="hint">Three questions to answer from what you see. Your text stays in this
+        browser, so copy it out when you are done.</p>
+        <div class="stack">
+          <label class="field">Which compounds does the model call far less soluble than they
+            really are, and what do they have in common?
+            <textarea id="m6n1" placeholder="Look at the blue points on the far left..."></textarea>
+          </label>
+          <label class="field">Uric acid, guanine and alloxantin are all predicted to dissolve
+            much better than they do. What do their structures share, and what might the model
+            be unable to see?
+            <textarea id="m6n2" placeholder="Think about what holds a crystal together..."></textarea>
+          </label>
+          <label class="field">Name one descriptor that is missing and would help.
+            <textarea id="m6n3"></textarea>
+          </label>
+          <div class="row"><button id="m6copy">Copy my answers</button><span id="m6copied"
+            class="loading"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="note">
+      <strong>A hint, once you have written something down.</strong>
+      Dissolving takes two steps: pull a molecule out of its solid, then surround it with water.
+      Every descriptor in this lab describes a single molecule floating on its own, so the model
+      knows nothing about how tightly the solid is held together. Flat molecules that hydrogen-bond
+      to each other, like uric acid and guanine, build crystals that water struggles to break,
+      and the model has no column for that.
+    </div>
+    <div class="spacer"></div>
+    <div id="tutor-failures"></div>
+  </section>
+
+  <!-- ============ 7 ============ -->
+  <section class="module" id="toxicity">
+    <header>
+      <div class="eyebrow">Module 7</div>
+      <h2>A yes or no answer</h2>
+      <p class="lede">Tox21 asked whether each of 7&nbsp;980 compounds sets off a particular
+      biological alarm. The answer is yes or no, not a number, and the yeses are rare. That
+      changes which scores are worth reading, and accuracy stops being one of them.</p>
+    </header>
+
+    <div class="card">
+      <div class="row">
+        <label class="field" style="flex:1 1 250px">Assay
+          <select id="t7sel"></select>
+        </label>
+        <button id="t7run" class="primary">Train the classifier</button>
+        <span id="t7status" class="loading"></span>
+      </div>
+      <div class="spacer"></div>
+      <p class="hint" id="t7about"></p>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g3" id="t7tiles"></div>
+    <div class="spacer"></div>
+    <div id="t7lies"></div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Where the threshold falls</h3>
+        <p class="hint">The model gives each compound a probability. You decide how high is high
+        enough to call it active, and that decision has a cost either way.</p>
+        <label class="field">Call it active above: <span id="t7thrv" class="num">0.50</span>
+          <input type="range" id="t7thr" min="2" max="98" value="50" step="1">
+        </label>
+        <div class="spacer"></div>
+        <div class="cm" id="t7cm"></div>
+        <div class="spacer"></div>
+        <div class="grid g3" id="t7cmtiles"></div>
+      </div>
+      <div class="card">
+        <h3>ROC curve</h3>
+        <p class="hint">Every threshold at once. The diagonal is random guessing, and the area
+        underneath is the one score that does not depend on where you put the line.</p>
+        <div class="chartwrap"><canvas id="t7roc" height="300"></canvas></div>
+        <figcaption id="t7roccap"></figcaption>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Try this</h3>
+      <ol class="steps">
+        <li>Train on NR-PPAR-gamma, where under 3% of compounds are active. Compare the model's
+        accuracy with the accuracy of answering "inactive" every single time.</li>
+        <li>Drag the threshold down to 0.2. Recall climbs, precision collapses. Decide which you
+        would want if this were a screen for drinking water.</li>
+        <li>Train the same features on SR-MMP, where 16% are active, and see how much easier the
+        job becomes.</li>
+      </ol>
+    </div>
+    <div class="spacer"></div>
+    <div id="tutor-toxicity"></div>
+  </section>
+
+  <!-- ============ 8 ============ -->
+  <section class="module" id="capstone">
+    <header>
+      <div class="eyebrow">Module 8</div>
+      <h2>Your own question</h2>
+      <p class="lede">Pick something nobody told you to ask. Set it up, run it, and write down
+      what happened, including the part that did not work. The write-up below fills in your real
+      numbers as you go, so what you add is the thinking.</p>
+    </header>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Set up the experiment</h3>
+        <label class="field">Your question
+          <input type="text" id="c8q" placeholder="Can halogen count alone predict solubility?">
+        </label>
+        <div class="spacer"></div>
+        <div class="grid g2">
+          <label class="field">Dataset
+            <select id="c8data">
+              <option value="esol">Solubility, 1128 compounds</option>
+              <option value="tox21">Toxicity, 7980 compounds</option>
+            </select>
+          </label>
+          <label class="field" id="c8assaywrap" style="display:none">Assay
+            <select id="c8assay"></select>
+          </label>
+        </div>
+        <div class="spacer"></div>
+        <div class="checks" id="c8feats"></div>
+        <div class="spacer"></div>
+        <div class="row">
+          <label class="field" style="flex:0 0 130px">Folds
+            <input type="number" id="c8folds" value="5" min="2" max="10">
+          </label>
+          <label class="field" style="flex:0 0 130px">Seed
+            <input type="number" id="c8seed" value="42" min="1" max="999">
+          </label>
+          <button id="c8run" class="primary">Run it</button>
+        </div>
+        <div class="spacer"></div>
+        <div id="c8result"></div>
+      </div>
+
+      <div class="card">
+        <h3>Ideas worth a week</h3>
+        <ol class="steps">
+          <li>Do the descriptors that predict solubility also predict toxicity, or are they
+          different sets?</li>
+          <li>Split the solubility data into compounds with and without an aromatic ring. Does
+          one group need a different model?</li>
+          <li>How few features can you keep before the score drops by more than 0.05?</li>
+          <li>Find twenty compounds the model fails on, then pick a descriptor that separates
+          them from the rest. Add it to this lab's code.</li>
+          <li>Train on compounds under 200 g/mol and test on the ones above. Does a model
+          trained on small molecules transfer to big ones?</li>
+          <li>The toxicity file has twelve assays. Which pairs agree most, and does that match
+          what the assays measure?</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Your write-up</h3>
+      <p class="hint">The numbers come from your last run. Fill in the rest and copy it out.</p>
+      <div class="stack">
+        <label class="field">What I expected before running it
+          <textarea id="c8pre"></textarea>
+        </label>
+        <label class="field">What actually happened
+          <textarea id="c8post"></textarea>
+        </label>
+        <label class="field">What I would do next, and what I could not rule out
+          <textarea id="c8next"></textarea>
+        </label>
+      </div>
+      <div class="spacer"></div>
+      <div class="row">
+        <button id="c8copy" class="primary">Copy the write-up</button>
+        <button id="c8dl">Download it</button>
+        <span id="c8copied" class="loading"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="scroll"><pre id="c8preview" class="mono" style="font-size:12.5px; margin:0;
+        white-space:pre-wrap; color:var(--muted)"></pre></div>
+    </div>
+    <div class="spacer"></div>
+    <div id="tutor-capstone"></div>
+  </section>
+
+  </main>
+</div>
+
+<script src="chem.js"></script>
+<script src="ml.js"></script>
+<script src="depict.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+# Dry Lab
+
+A computational chemistry lab that runs in a browser tab. No install, no account,
+no glassware. Built for schools that cannot afford a wet lab but can open a laptop.
+
+**Live: https://krishnatheaverage.github.io/dry-lab/**
+
+Students type a molecule, see it drawn, compute descriptors from it, train a model
+on real measured data, and then go looking for the compounds the model gets wrong.
+
+## The eight modules
+
+1. **Molecules as text.** SMILES syntax, with the structure redrawn as you type and
+   six exercises that check themselves.
+2. **Numbers from a structure.** Molecular weight, polar surface area, hydrogen-bond
+   counts, rotatable bonds, ring counts, and Lipinski's rule of five.
+3. **Look at the data first.** All 1,128 compounds, a scatter plot against any
+   descriptor, a histogram, and a ranking of which descriptor tracks solubility best.
+4. **One line through the data.** Least squares, then the same line found again by
+   gradient descent, with the loss curve animating as it goes.
+5. **Hold some data back.** Feature selection, a ridge penalty, train against test,
+   and five-fold cross-validation.
+6. **Read the errors.** Residual plots and the twenty worst predictions, with
+   notebook prompts asking what those compounds have in common.
+7. **A yes or no answer.** Logistic regression on toxicity screens, a confusion
+   matrix, an ROC curve, and a demonstration of why accuracy is the wrong score when
+   97% of the answers are "no".
+8. **Your own question.** An open capstone with a write-up that fills in the real
+   numbers from whatever the student ran.
+
+## The data
+
+Both datasets are public and are loaded in full, not sampled.
+
+- **ESOL** (Delaney, *J. Chem. Inf. Comput. Sci.* 44, 1000, 2004): 1,128 compounds
+  with measured water solubility as log S in mol/L, from -11.60 to 1.58.
+- **Tox21**: 7,980 compounds screened across 12 assays, with between 2.9% and 16.2%
+  of compounds active depending on the assay.
+
+## The chemistry code
+
+There is no RDKit here and nothing loads from a content delivery network. The SMILES
+parser, ring perception, Hückel aromaticity for structures written in Kekulé form,
+the Ertl polar-surface-area fragment table and every descriptor are written out in
+`chem.js` so that a student can read them.
+
+That invites the obvious question, so the code is checked against the descriptor
+columns that ship inside the ESOL file, computed by reference software. Across all
+1,128 compounds:
+
+| Descriptor | Agreement | The exceptions |
+|---|---|---|
+| Molecular weight | 1128 / 1128 | none |
+| Polar surface area | 1127 / 1128 | one aromatic N-oxide |
+| Rotatable bonds | 1125 / 1128 | three disulfide groups |
+| Ring count | 1124 / 1128 | four bridged cages (mirex, kepone, cineole) |
+| H-bond donors | 1123 / 1128 | five thiols, since we count N and O only |
+| Parsed without error | 1128 / 1128 | none |
+
+## What the models actually score
+
+These are the numbers the lab reproduces, not targets.
+
+- Solubility, ridge regression on 13 descriptors, five-fold cross-validation:
+  **R² = 0.73, RMSE = 1.09 log units**. That is in line with published baselines on
+  this dataset.
+- Toxicity, class-balanced logistic regression on the same descriptors, five-fold
+  cross-validation: **ROC AUC 0.68 to 0.81** across the twelve assays, with precision
+  as low as 0.06 on the rarest one.
+
+Two results are kept visible rather than smoothed over, because both are teachable.
+Setting the ridge penalty to zero with every feature selected is genuinely singular,
+since molecular weight, heavy-atom count and carbon count carry nearly the same
+information. And the worst-predicted compounds are uric acid, guanine and alloxantin,
+flat molecules that hydrogen-bond into crystals the descriptors cannot see.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `index.html` | the page, the styles, and the text of all eight modules |
+| `chem.js` | SMILES parser, rings, aromaticity, descriptors |
+| `depict.js` | 2D coordinates and the structure drawing |
+| `ml.js` | ridge regression, logistic regression, cross-validation, metrics |
+| `app.js` | the modules, the charts and the interface |
+| `data/` | the two datasets as CSV |
+
+## Running it locally
+
+Any static server will do. The page fetches the CSV files, so opening `index.html`
+straight off the disk will not load the data.
+
+```
+python3 -m http.server 8000
+```
+
+Then open `http://localhost:8000`.
+
+## Teaching notes
+
+Modules 1 and 2 stand alone and need about one period each. Modules 3 through 6 run
+best as a sequence, because module 6 only makes sense once students have watched
+their own model score well in module 5. Module 7 can be skipped if the class has not
+met probability yet. Module 8 is the one worth two weeks.
+
+The questions in module 6 have no answer key on purpose. The compounds the model
+fails on fail for chemical reasons, and arguing about why is the point.
+
+## Licence
+
+MIT for the code. The datasets are redistributed from their public releases and
+belong to their original authors.

@@ -236,8 +236,8 @@ so the dynamics lesson validates on bond fluctuations instead and says why.
 
 The lab counts how many people use it, and nothing else. This is on.
 
-What gets sent: a random id that Supabase generates, and one number between 0 and 8
-for how many modules have been opened. What never gets sent: names, emails,
+What gets sent: a random id that Supabase generates, and one number for how many
+modules have been opened. What never gets sent: names, emails,
 passwords, notes, written work and dates. A student's notes and capstone report
 stay in their own browser.
 

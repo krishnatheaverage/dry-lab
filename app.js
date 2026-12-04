@@ -1,4 +1,4 @@
-/* app.js - the lab itself: navigation, the eight modules, the charts and the tutor. */
+/* app.js - the lab itself: navigation, the lesson modules, the charts and the tutor. */
 (function () {
   'use strict';
 
@@ -336,7 +336,7 @@
 
   // --------------------------------------------------------------- navigation
 
-  /* The course is eight lessons grouped into four units. MODULES is the running
+  /* The course is thirteen lessons grouped into six units. MODULES is the running
      order and the only place a lesson's length or blurb is written down; UNITS
      only names which lessons belong together. */
   var MODULES = [
@@ -465,14 +465,14 @@
       el.innerHTML = '<a class="btn primary big" href="#capstone">Back to the capstone' +
         icon('right') + '</a>' +
         '<span style="align-self:center;color:var(--muted);font-size:14px">' +
-        'All eight lessons are marked done.</span>';
+        'All ' + MODULES.length + ' lessons are marked done.</span>';
       return;
     }
     el.innerHTML = '<a class="btn primary big" href="#' + next.id + '">' +
       (d ? 'Continue with lesson ' + (idx(next.id) + 1) : 'Start lesson 1') +
       icon('right') + '</a>' +
       '<span style="align-self:center;color:var(--muted);font-size:14px">' +
-      (d ? d + ' of 8 done, about ' + fmtMins(left) + ' left'
+      (d ? d + ' of ' + MODULES.length + ' done, about ' + fmtMins(left) + ' left'
          : 'No sign-up required. Everything runs in this tab.') + '</span>';
   }
 
@@ -535,7 +535,7 @@
 
   /* The breadcrumb, the lesson meta line and the footer are the same shape on
      every lesson, so they are built once from MODULES instead of being written
-     out twelve times in the page. */
+     out again in every lesson. */
   function buildLessonChrome() {
     MODULES.forEach(function (m, i) {
       var sec = document.getElementById(m.id);

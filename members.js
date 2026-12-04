@@ -1,8 +1,8 @@
 /* members.js - counts how many people use the lab, and nothing else.
 
    What leaves the browser: a random user id that Supabase generates, and a single
-   number between 0 and 8 for how many modules have been opened. No name, no email,
-   no written work, no notes, and no dates are ever sent from here.
+   number for how many modules have been opened. No name, no email, no written
+   work, no notes, and no dates are ever sent from here.
 
    Student work stays in the browser in localStorage, exactly as before. This file
    does not read it or upload it.
@@ -120,9 +120,13 @@
     });
   };
 
-  /* Called when the number of modules opened goes up. Sends one small number. */
+  /* Called when the number of modules opened goes up. Sends one small number.
+     The bound is here to keep a nonsense value out of the table, so it is a
+     round number well above the course length. An earlier version clamped at 8,
+     which was the lesson count at the time, and that quietly recorded everyone
+     past lesson 8 as having opened exactly 8. */
   Members.setProgress = function (n) {
-    n = Math.max(0, Math.min(8, n | 0));
+    n = Math.max(0, Math.min(99, n | 0));
     if (Members.pending === n) return;
     Members.pending = n;
     write(n);

@@ -3,7 +3,7 @@
 A computational chemistry lab that runs in a browser tab. No install, no account,
 no glassware. Built for schools that cannot afford a wet lab but can open a laptop.
 
-**Live: https://krishnatheaverage.github.io/dry-lab/**
+**Live: https://drylabchem.com**
 
 Students type a molecule, see it drawn, compute descriptors from it, train a model
 on real measured data, and then go looking for the compounds the model gets wrong.

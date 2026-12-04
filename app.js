@@ -1282,7 +1282,7 @@
     });
 
     $('#m6copy').addEventListener('click', function () {
-      var text = 'Dry Lab, module 6: reading the errors\n\n' +
+      var text = 'Dry Lab, lesson 6: reading the errors\n\n' +
         '1. Compounds the model calls far less soluble than they are:\n' + $('#m6n1').value +
         '\n\n2. Uric acid, guanine and alloxantin:\n' + $('#m6n2').value +
         '\n\n3. A missing descriptor that would help:\n' + $('#m6n3').value + '\n';
@@ -1593,8 +1593,8 @@
       'stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="17" r="1" fill="var(--accent)"/>' +
       '</svg>Ask about the chemistry</h3>' +
       '<p class="hint">Claude can explain what you are looking at. It sees the numbers currently ' +
-      'on screen in this module.</p>' +
-      '<div class="row"><input type="text" data-q placeholder="Ask anything about this module" ' +
+      'on screen in this lesson.</p>' +
+      '<div class="row"><input type="text" data-q placeholder="Ask anything about this lesson" ' +
       'style="flex:1 1 220px"><button data-send class="primary">Ask</button></div>' +
       '<div class="asks">' + (TUTOR_ASKS[moduleId] || []).map(function (q) {
         return '<button class="chip" data-seed="' + esc(q) + '">' + esc(q) + '</button>';
@@ -1612,7 +1612,7 @@
         'Answer in at most 130 words, plain sentences, no markdown headings or bullet symbols. ' +
         'Use real numbers where you have them. If the question cannot be answered from what you ' +
         'are given, say what else you would need.\n\n' +
-        'Module: ' + moduleId + '\n' +
+        'Lesson: ' + moduleId + '\n' +
         'What the student is looking at right now: ' +
         (ctx ? JSON.stringify(ctx).slice(0, 1400) : 'nothing computed yet') + '\n\n' +
         'Student question: ' + q;

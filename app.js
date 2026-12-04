@@ -336,41 +336,260 @@
 
   // --------------------------------------------------------------- navigation
 
+  /* The course is eight lessons grouped into four units. MODULES is the running
+     order and the only place a lesson's length or blurb is written down; UNITS
+     only names which lessons belong together. */
   var MODULES = [
-    { id: 'smiles', label: 'Molecules as text' },
-    { id: 'descriptors', label: 'Numbers from a structure' },
-    { id: 'explore', label: 'Look at the data first' },
-    { id: 'first-model', label: 'One line through the data' },
-    { id: 'train-test', label: 'Hold some data back' },
-    { id: 'failures', label: 'Read the errors' },
-    { id: 'toxicity', label: 'A yes or no answer' },
-    { id: 'capstone', label: 'Your own question' }
+    { id: 'smiles', label: 'Molecules as text', mins: 35,
+      desc: 'SMILES syntax, a structure that redraws as you type, and a canvas you can draw on.' },
+    { id: 'descriptors', label: 'Numbers from a structure', mins: 30,
+      desc: 'Weight, polar surface area, hydrogen bonds, rotatable bonds, and Lipinski’s rule of five.' },
+    { id: 'explore', label: 'Look at the data first', mins: 30,
+      desc: 'All 1,128 compounds, a scatter plot against any descriptor, and which one tracks solubility.' },
+    { id: 'first-model', label: 'One line through the data', mins: 40,
+      desc: 'Least squares, then the same line found again by gradient descent.' },
+    { id: 'train-test', label: 'Hold some data back', mins: 45,
+      desc: 'Feature selection, a ridge penalty, train against test, and five-fold cross-validation.' },
+    { id: 'failures', label: 'Read the errors', mins: 35,
+      desc: 'Residual plots and the twenty worst predictions, with questions that have no answer key.' },
+    { id: 'toxicity', label: 'A yes or no answer', mins: 40,
+      desc: 'Logistic regression, a confusion matrix, an ROC curve, and why accuracy lies.' },
+    { id: 'capstone', label: 'Your own question', mins: 120,
+      desc: 'An open project, with a write-up that fills in the numbers you actually got.' }
   ];
-  var visited = {};
+
+  var UNITS = [
+    { title: 'Molecules as data', ids: ['smiles', 'descriptors'],
+      blurb: 'Turn a structure into a string a computer can hold, and then into numbers a model can use.' },
+    { title: 'Fitting a model', ids: ['explore', 'first-model', 'train-test'],
+      blurb: 'Look at the data before touching it, draw a line through it, then find out why that line flatters itself.' },
+    { title: 'Judging a model', ids: ['failures', 'toxicity'],
+      blurb: 'Go after the compounds the model gets wrong, and score a model whose answer is yes or no.' },
+    { title: 'Your own question', ids: ['capstone'],
+      blurb: 'Pick something the course did not answer, and run it yourself.' }
+  ];
+
+  /* Two different records, on purpose. `visited` is every lesson that has been
+     opened and is what the anonymous counter reports, so its meaning has not
+     changed. `done` is only set when somebody presses the button at the foot of
+     a lesson, and it is what the ticks and the progress ring show. */
+  var visited = {}, done = {};
   try { visited = JSON.parse(store('visited') || '{}'); } catch (e) { visited = {}; }
+  try { done = JSON.parse(store('done') || '{}'); } catch (e) { done = {}; }
+
+  function idx(id) {
+    for (var i = 0; i < MODULES.length; i++) if (MODULES[i].id === id) return i;
+    return -1;
+  }
+  function unitOf(id) {
+    for (var i = 0; i < UNITS.length; i++) {
+      if (UNITS[i].ids.indexOf(id) >= 0) return { ui: i, unit: UNITS[i] };
+    }
+    return { ui: 0, unit: UNITS[0] };
+  }
+  function doneCount() {
+    var n = 0;
+    MODULES.forEach(function (m) { if (done[m.id]) n++; });
+    return n;
+  }
+  function fmtMins(n) {
+    if (n < 60) return n + ' min';
+    var h = n / 60;
+    return (h === Math.round(h) ? h : h.toFixed(1)) + ' h';
+  }
+  function icon(name) { return '<svg><use href="#ic-' + name + '"/></svg>'; }
+  function pin(id, n) {
+    return '<span class="pin' + (done[id] ? ' done' : '') + '">' +
+      (done[id] ? icon('check') : n) + '</span>';
+  }
 
   function buildRail() {
-    $('#railList').innerHTML = MODULES.map(function (m, i) {
-      return '<li><a href="#' + m.id + '" data-id="' + m.id + '">' +
-        '<span class="n' + (visited[m.id] ? ' done' : '') + '">' + (i + 1) + '</span>' +
-        '<span class="lbl">' + esc(m.label) + '</span></a></li>';
+    var n = 0;
+    $('#railList').innerHTML = UNITS.map(function (u, ui) {
+      var rows = u.ids.map(function (id) {
+        n++;
+        return '<li><a href="#' + id + '" data-id="' + id + '">' + pin(id, n) +
+          '<span class="lbl">' + esc(MODULES[idx(id)].label) + '</span></a></li>';
+      }).join('');
+      return '<div class="unit"><div class="unit-h"><span class="u">Unit ' + (ui + 1) +
+        '</span><span class="t">' + esc(u.title) + '</span></div><ol>' + rows + '</ol></div>';
     }).join('');
+  }
+
+  function buildHome() {
+    var n = 0;
+    $('#homeUnits').innerHTML = UNITS.map(function (u, ui) {
+      var dn = 0;
+      var rows = u.ids.map(function (id) {
+        n++;
+        if (done[id]) dn++;
+        var m = MODULES[idx(id)];
+        return '<a class="lrow" href="#' + id + '">' + pin(id, n) +
+          '<span class="ttl"><b>' + esc(m.label) + '</b><span>' + esc(m.desc) + '</span></span>' +
+          '<span class="mins">' + fmtMins(m.mins) + '</span>' +
+          '<span class="go">' + icon('right') + '</span></a>';
+      }).join('');
+      return '<div class="ucard"><div class="uh">' +
+        '<div class="u">Unit ' + (ui + 1) + '</div><h3>' + esc(u.title) + '</h3>' +
+        '<p>' + esc(u.blurb) + '</p>' +
+        '<div class="pr">' + dn + ' of ' + u.ids.length + ' done</div></div>' +
+        '<div class="lessons">' + rows + '</div></div>';
+    }).join('');
+  }
+
+  function updateCta() {
+    var el = $('#homeCta');
+    if (!el) return;
+    var next = null, left = 0;
+    MODULES.forEach(function (m) {
+      if (done[m.id]) return;
+      if (!next) next = m;
+      left += m.mins;
+    });
+    var d = doneCount();
+    if (!next) {
+      el.innerHTML = '<a class="btn primary big" href="#capstone">Back to the capstone' +
+        icon('right') + '</a>' +
+        '<span style="align-self:center;color:var(--muted);font-size:14px">' +
+        'All eight lessons are marked done.</span>';
+      return;
+    }
+    el.innerHTML = '<a class="btn primary big" href="#' + next.id + '">' +
+      (d ? 'Continue with lesson ' + (idx(next.id) + 1) : 'Start lesson 1') +
+      icon('right') + '</a>' +
+      '<span style="align-self:center;color:var(--muted);font-size:14px">' +
+      (d ? d + ' of 8 done, about ' + fmtMins(left) + ' left'
+         : 'No sign-up. Everything runs in this tab.') + '</span>';
+  }
+
+  function updateMeters() {
+    var d = doneCount(), frac = d / MODULES.length;
+    var ring = $('#ringVal');
+    if (ring) ring.setAttribute('stroke-dashoffset', String(2 * Math.PI * 15 * (1 - frac)));
+    var pct = $('#ringPct'); if (pct) pct.textContent = Math.round(frac * 100) + '%';
+    var bar = $('#topBar'); if (bar) bar.style.width = (frac * 100) + '%';
+    var num = $('#topNum'); if (num) num.textContent = String(d);
+  }
+
+  function updateDone() {
+    $$('.donebar').forEach(function (d) {
+      var id = d.getAttribute('data-done'), is = !!done[id];
+      d.classList.toggle('is-done', is);
+      d.querySelector('.lbl').textContent = is
+        ? 'Done. This lesson shows a tick in the course list.'
+        : 'Finished this lesson?';
+      var b = d.querySelector('button[data-mark]');
+      b.textContent = is ? 'Mark as not done' : 'Mark lesson as done';
+      b.className = is ? '' : 'primary';
+    });
+  }
+
+  var current = 'home';
+  function markCurrent() {
+    $$('#railList a').forEach(function (a) {
+      a.setAttribute('aria-current', a.dataset.id === current ? 'true' : 'false');
+    });
+    var h = $('#railHome');
+    if (h) h.setAttribute('aria-current', current === 'home' ? 'true' : 'false');
+  }
+
+  function paint() {
+    buildRail(); buildHome(); updateCta(); updateMeters(); updateDone(); markCurrent();
+  }
+
+  /* The breadcrumb, the lesson meta line and the footer are the same shape on
+     every lesson, so they are built once from MODULES instead of being written
+     out eight times in the page. */
+  function buildLessonChrome() {
+    MODULES.forEach(function (m, i) {
+      var sec = document.getElementById(m.id);
+      if (!sec) return;
+      var hd = sec.querySelector('header');
+      var u = unitOf(m.id);
+
+      var crumb = document.createElement('nav');
+      crumb.className = 'crumb';
+      crumb.innerHTML = '<a href="#home">Dry Lab</a>' + icon('right') +
+        '<span>Unit ' + (u.ui + 1) + ': ' + esc(u.unit.title) + '</span>';
+      sec.insertBefore(crumb, sec.firstChild);
+
+      if (hd) {
+        var eb = hd.querySelector('.eyebrow');
+        if (eb) eb.textContent = 'Lesson ' + (i + 1) + ' of ' + MODULES.length;
+        var meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML =
+          '<span>' + icon('clock') + fmtMins(m.mins) + '</span>' +
+          '<span>' + icon('layers') + 'Unit ' + (u.ui + 1) + ', ' + esc(u.unit.title) + '</span>';
+        hd.appendChild(meta);
+      }
+
+      var nx = MODULES[i + 1];
+      var foot = document.createElement('div');
+      foot.className = 'lfoot';
+      foot.innerHTML =
+        '<div class="donebar" data-done="' + m.id + '"><span class="lbl"></span>' +
+        '<button class="primary" data-mark="' + m.id + '"></button></div>' +
+        (nx
+          ? '<a class="nextcard" href="#' + nx.id + '"><span class="txt">' +
+            '<span class="k">Next lesson</span><b>' + esc(nx.label) + '</b>' +
+            '<p>' + esc(nx.desc) + '</p></span><span class="arw">' + icon('right') +
+            '</span></a>'
+          : '<a class="nextcard" href="#home"><span class="txt">' +
+            '<span class="k">That is the whole course</span><b>Back to the course page</b>' +
+            '<p>Every lesson stays open, so you can go back to any of them.</p>' +
+            '</span><span class="arw">' + icon('right') + '</span></a>');
+      sec.appendChild(foot);
+    });
+
+    document.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest && ev.target.closest('button[data-mark]');
+      if (!b) return;
+      var id = b.getAttribute('data-mark');
+      if (done[id]) delete done[id]; else done[id] = 1;
+      store('done', JSON.stringify(done));
+      paint();
+    });
+  }
+
+  function initChrome() {
+    var btn = $('#menuBtn'), scrim = $('#scrim');
+    function close() {
+      document.body.classList.remove('nav-open');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var open = document.body.classList.toggle('nav-open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    }
+    if (scrim) scrim.addEventListener('click', close);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') close();
+    });
   }
 
   var onShow = {};
   function show(id) {
-    if (!MODULES.some(function (m) { return m.id === id; })) id = MODULES[0].id;
+    if (id !== 'home' && idx(id) < 0) id = 'home';
+    current = id;
     $$('.module').forEach(function (s) { s.classList.toggle('on', s.id === id); });
-    $$('#railList a').forEach(function (a) {
-      a.setAttribute('aria-current', a.dataset.id === id ? 'true' : 'false');
-    });
-    visited[id] = 1;
-    store('visited', JSON.stringify(visited));
-    if (window.Members) window.Members.setProgress(Object.keys(visited).length);
-    var n = $('#railList a[data-id="' + id + '"] .n');
-    if (n) n.classList.add('done');
+    if (id !== 'home') {
+      visited[id] = 1;
+      store('visited', JSON.stringify(visited));
+      if (window.Members) window.Members.setProgress(Object.keys(visited).length);
+    }
+    paint();
+    document.body.classList.remove('nav-open');
+    var mb = $('#menuBtn');
+    if (mb) mb.setAttribute('aria-expanded', 'false');
     if (onShow[id]) onShow[id]();
+    /* The browser scrolls to the element the hash names, and on a cold load it does
+       that after this runs, which leaves the lesson title hidden under the top bar.
+       Scrolling again on the next frame lands on the top of the page either way. */
     window.scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(function () { window.scrollTo({ top: 0, behavior: 'instant' }); });
   }
 
   // ------------------------------------------------------------------ module 1
@@ -1437,17 +1656,21 @@
     var btn = $('#themeBtn');
     var saved = store('theme');
     if (saved) document.documentElement.setAttribute('data-theme', saved);
-    function label() {
-      var dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
+    function isDark() {
+      return document.documentElement.getAttribute('data-theme') === 'dark' ||
         (!document.documentElement.getAttribute('data-theme') &&
           window.matchMedia('(prefers-color-scheme: dark)').matches);
-      btn.textContent = dark ? 'Light' : 'Dark';
+    }
+    function label() {
+      var dark = isDark(), ic = $('#themeIcon');
+      // the button holds an SVG, so swap which symbol it points at and leave it there
+      if (ic) ic.setAttribute('href', dark ? '#ic-sun' : '#ic-moon');
+      btn.setAttribute('aria-label', dark ? 'Switch to the light theme' : 'Switch to the dark theme');
+      btn.setAttribute('title', dark ? 'Light' : 'Dark');
     }
     label();
     btn.addEventListener('click', function () {
-      var dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
-        (!document.documentElement.getAttribute('data-theme') &&
-          window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var dark = isDark();
       var next = dark ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       store('theme', next);
@@ -1458,7 +1681,8 @@
   }
 
   function boot() {
-    buildRail();
+    buildLessonChrome();
+    initChrome();
     initTheme();
     initModule1();
     initModule2();

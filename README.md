@@ -8,24 +8,44 @@ no glassware. Built for schools that cannot afford a wet lab but can open a lapt
 Students type a molecule, see it drawn, compute descriptors from it, train a model
 on real measured data, and then go looking for the compounds the model gets wrong.
 
-## The eight modules
+The lesson text, the chemistry and the models are all in this repository. There is no
+build step and no framework: the page is one HTML file, six scripts and two CSV files,
+served as they are.
+
+## The course
+
+Eight lessons in four units, about six hours end to end. The site opens on a course
+page that lists every unit, and one lesson is on screen at a time. Lessons carry a
+tick once a student presses the button at the foot of the page, and the rail keeps a
+running count, which is held in that browser and nowhere else.
+
+**Unit 1, molecules as data.**
 
 1. **Molecules as text.** SMILES syntax, with the structure redrawn as you type and
    six exercises that check themselves. There is also a structure editor, so a student
    who has never seen SMILES can draw a molecule and watch the string write itself.
 2. **Numbers from a structure.** Molecular weight, polar surface area, hydrogen-bond
    counts, rotatable bonds, ring counts, and Lipinski's rule of five.
+
+**Unit 2, fitting a model.**
+
 3. **Look at the data first.** All 1,128 compounds, a scatter plot against any
    descriptor, a histogram, and a ranking of which descriptor tracks solubility best.
 4. **One line through the data.** Least squares, then the same line found again by
    gradient descent, with the loss curve animating as it goes.
 5. **Hold some data back.** Feature selection, a ridge penalty, train against test,
    and five-fold cross-validation.
+
+**Unit 3, judging a model.**
+
 6. **Read the errors.** Residual plots and the twenty worst predictions, with
    notebook prompts asking what those compounds have in common.
 7. **A yes or no answer.** Logistic regression on toxicity screens, a confusion
    matrix, an ROC curve, and a demonstration of why accuracy is the wrong score when
    97% of the answers are "no".
+
+**Unit 4, your own question.**
+
 8. **Your own question.** An open capstone with a write-up that fills in the real
    numbers from whatever the student ran.
 
@@ -176,13 +196,13 @@ Then open `http://localhost:8000`.
 
 ## Teaching notes
 
-Modules 1 and 2 stand alone and need about one period each. Modules 3 through 6 run
-best as a sequence, because module 6 only makes sense once students have watched
-their own model score well in module 5. Module 7 can be skipped if the class has not
-met probability yet. Module 8 is the one worth two weeks.
+Lessons 1 and 2 stand alone and need about one period each. Lessons 3 through 6 run
+best as a sequence, because lesson 6 only makes sense once students have watched
+their own model score well in lesson 5. Lesson 7 can be skipped if the class has not
+met probability yet. Lesson 8 is the one worth two weeks.
 
-The questions in module 6 have no answer key on purpose. The compounds the model
-fails on fail for chemical reasons, and arguing about why is the point.
+The questions in lesson 6 have no answer key on purpose. The compounds the model
+fails on fail for chemical reasons, and arguing about why is worth the class time.
 
 ## Licence
 

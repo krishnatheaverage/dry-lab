@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dry Lab &middot; a computational chemistry course</title>
-<meta name="description" content="Eight free lessons that run in a browser tab: SMILES, molecular descriptors, and machine learning on 1,128 measured solubilities. No install, no account, no wet lab.">
+<meta name="description" content="Twelve free lessons that run in a browser tab: SMILES, molecular descriptors, machine learning on 1,128 measured solubilities, a force field, molecular dynamics, molecular orbitals and docking. No install, no account, no wet lab.">
 <meta name="theme-color" content="#0d6e5e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -405,6 +405,33 @@ tbody tr:hover{background:var(--card-2)}
 .syntax > div:last-child{border-bottom:0}
 .syntax code{color:var(--accent); font-size:13px; font-weight:500}
 
+/* --- the three-dimensional lessons ------------------------------------- */
+.view3d{width:100%; height:300px; background:var(--card-2); border-radius:var(--r-sm);
+  cursor:grab; touch-action:none}
+.view3d:active{cursor:grabbing}
+
+/* The Huckel matrix. Fixed width per cell so the diagonal reads as a diagonal. */
+table.matrix{font-family:var(--mono); font-size:12px; width:auto}
+table.matrix th,table.matrix td{padding:5px 9px; text-align:right; border-bottom:0}
+table.matrix th{text-transform:none; letter-spacing:0; font-size:11px; background:transparent;
+  position:static; color:var(--muted)}
+table.matrix td.d{background:var(--accent-soft); font-weight:650; border-radius:5px}
+table.matrix td.z{color:var(--line)}
+
+/* The orbital ladder: one rung per molecular orbital, electrons drawn as arrows. */
+.ladder{display:grid; gap:3px; margin-top:4px}
+.rung{display:grid; grid-template-columns:62px 1fr 92px; align-items:center; gap:10px;
+  padding:5px 9px; border-radius:8px; cursor:pointer; border:1px solid transparent;
+  background:none; width:100%; text-align:left; font:inherit; color:inherit}
+.rung:hover{background:var(--card-2)}
+.rung.on{background:var(--accent-soft); border-color:var(--accent-bright)}
+.rung .x{font-family:var(--mono); font-size:12.5px; color:var(--muted)}
+.rung .lv{height:3px; background:var(--ink); border-radius:2px; opacity:.72}
+.rung.empty .lv{opacity:.22}
+.rung .el{font-size:14px; letter-spacing:2px; color:var(--accent); text-align:right}
+.rung .tag{font-size:10.5px; font-weight:700; letter-spacing:.06em; color:var(--accent);
+  text-transform:uppercase}
+
 canvas{display:block; width:100%; max-width:100%}
 .chartwrap{position:relative}
 .tipbox{
@@ -535,7 +562,7 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
   <div class="top-right">
     <div class="top-prog" id="topProg" title="Lessons you have finished">
       <span class="bar"><i id="topBar" style="width:0%"></i></span>
-      <span><b id="topNum">0</b> / 8</span>
+      <span><b id="topNum">0</b> / <b id="topTot">12</b></span>
     </div>
     <button id="themeBtn" class="icon-btn" aria-label="Switch between light and dark">
       <svg class="i"><use href="#ic-moon" id="themeIcon"/></svg>
@@ -556,7 +583,7 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
       </span>
       <span class="txt">
         <b>Dry Lab</b>
-        <small id="railCount">8 lessons &middot; 4 units</small>
+        <small id="railCount">13 lessons &middot; 6 units</small>
       </span>
     </a>
     <div id="railList"></div>
@@ -585,17 +612,19 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
         </svg>
         <div class="eyebrow">Free &middot; no account &middot; nothing to install</div>
         <h2>Computational chemistry, without the lab</h2>
-        <p class="lede">Eight lessons that run entirely in this tab. You start with a
-          molecule written as text, turn it into numbers, train a model on 1,128 real
-          measured solubilities, and then go looking for the compounds it gets wrong.</p>
+        <p class="lede">Twelve lessons that run entirely in this tab. You start with a
+          molecule written as text and turn it into numbers, train a model on 1,128 real
+          measured solubilities and go looking for the compounds it gets wrong, then work
+          out where the atoms actually sit, set them moving, and find out where the
+          electrons are and where one molecule binds to another.</p>
         <div class="cta" id="homeCta"></div>
       </div>
 
       <div class="stats">
-        <div class="stat"><b>8</b><span>lessons in 4 units</span></div>
+        <div class="stat"><b id="statLessons">13</b><span>lessons in 6 units</span></div>
         <div class="stat"><b>1,128</b><span>measured solubilities</span></div>
         <div class="stat"><b>7,980</b><span>compounds screened</span></div>
-        <div class="stat"><b>~6 h</b><span>start to capstone</span></div>
+        <div class="stat"><b id="statHours">~9 h</b><span>start to capstone</span></div>
       </div>
 
       <div class="sec-h"><h3>What is inside</h3><span class="ln"></span></div>
@@ -1132,6 +1161,517 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
   </section>
 
   <!-- ============ 8 ============ -->
+  <section class="module" id="geometry">
+    <header>
+      <div class="eyebrow">Lesson 9</div>
+      <h2>A molecule in three dimensions</h2>
+      <p class="lede">A SMILES string says what is bonded to what. It says nothing about where
+      the atoms are, and almost every physical property depends on that. Here we work out the
+      shape: give every bond, angle and twist an energy, then move the atoms downhill until
+      nothing pulls on them any more.</p>
+    </header>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Build one</h3>
+        <label class="field">SMILES
+          <input type="text" id="g9in" class="mono" value="CC(=O)Oc1ccccc1C(=O)O" spellcheck="false"
+            autocapitalize="off" autocomplete="off">
+        </label>
+        <div id="g9err" class="err" role="alert"></div>
+        <div class="row">
+          <button id="g9run" class="primary">Build and minimise</button>
+          <label class="field" style="flex:0 0 120px">Restarts
+            <input type="number" id="g9tries" value="4" min="1" max="24">
+          </label>
+        </div>
+        <div class="spacer"></div>
+        <div class="row" id="g9presets"></div>
+        <div class="spacer"></div>
+        <p class="hint">Drag the structure to turn it. Scroll to come closer.</p>
+        <label class="row" style="gap:8px;align-items:center">
+          <input type="checkbox" id="g9showh" checked> <span class="hint">show hydrogens</span>
+        </label>
+      </div>
+      <div class="card">
+        <h3 id="g9title">Structure</h3>
+        <p class="hint" id="g9sub">The minimised geometry.</p>
+        <canvas id="g9view" class="view3d"></canvas>
+        <div class="spacer"></div>
+        <div class="grid g3" id="g9tiles"></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Where the energy sits</h3>
+        <p class="hint">Five terms. Bonds and angles are springs, the torsion term decides how
+        the two ends of a bond line up, the inversion term keeps flat atoms flat, and van der
+        Waals stops two atoms that are not bonded from occupying the same space.</p>
+        <div class="scroll"><table id="g9terms"></table></div>
+        <div class="spacer"></div>
+        <p class="hint" id="g9note"></p>
+      </div>
+      <div class="card">
+        <h3>Walking downhill</h3>
+        <p class="hint">Energy against step number, on a log scale because the first few steps
+        cover more ground than the next few hundred. Each restart begins from a different
+        random arrangement, because walking downhill finds the nearest bottom and not the
+        deepest one.</p>
+        <div class="chartwrap"><canvas id="g9trace"></canvas><div class="tipbox"></div></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Is it right?</h3>
+      <p class="hint">The only test that counts. These bond lengths and angles have been
+      measured, mostly by microwave spectroscopy, to three or four decimal places. Press the
+      button and the lab builds each molecule from scratch and compares.</p>
+      <div class="row">
+        <button id="g9check" class="primary">Check against measurements</button>
+        <span class="hint" id="g9checkmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="scroll"><table id="g9table"></table></div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Are the forces right?</h3>
+      <p class="hint">Moving downhill needs the slope of the energy with respect to every
+      coordinate. Those derivatives are worked out on paper and written into the code, which is
+      fast and easy to get wrong. The check is to nudge one atom by a ten-thousandth of an
+      angstrom, measure how much the energy changed, and compare. Every term is tested
+      separately, because an error in one can hide inside the total.</p>
+      <div class="row">
+        <button id="g9grad" class="primary">Test every derivative</button>
+        <span class="hint" id="g9gradmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="scroll"><table id="g9gradtab"></table></div>
+      <div class="spacer"></div>
+      <p class="note">Writing this lab turned up two errors here that the geometries alone did
+      not reveal. The torsion derivative gave the two middle atoms the wrong share of the
+      change, which a test at a minimum cannot see, because a minimum is a flat point of the
+      torsion term and the wrong number gets multiplied by zero. The twist term for a pair of
+      flat atoms had its sign the wrong way round, which pushed benzene towards a bent ring
+      instead of holding it flat, and showed up as a ring puckered by 0.78 angstroms.</p>
+    </div>
+  </section>
+
+  <section class="module" id="dynamics">
+    <header>
+      <div class="eyebrow">Lesson 10</div>
+      <h2>Atoms in motion</h2>
+      <p class="lede">The structure from the last lesson is a lie of omission: it is the one
+      arrangement where the forces cancel, and a real molecule is never in it. At room
+      temperature every bond is vibrating. Give each atom a velocity, push it with the force it
+      feels, and watch what a molecule actually does.</p>
+    </header>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Run it</h3>
+        <label class="field">SMILES
+          <input type="text" id="d10in" class="mono" value="CCO" spellcheck="false"
+            autocapitalize="off" autocomplete="off">
+        </label>
+        <div id="d10err" class="err" role="alert"></div>
+        <div class="grid g2">
+          <label class="field">Temperature
+            <input type="range" id="d10temp" min="0" max="1500" step="25" value="300">
+            <span class="hint" id="d10templbl">300 K</span>
+          </label>
+          <label class="field">Timestep
+            <select id="d10dt">
+              <option value="0.25">0.25 fs</option>
+              <option value="0.5" selected>0.5 fs</option>
+              <option value="1">1 fs</option>
+              <option value="2">2 fs</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">Thermostat
+          <select id="d10thermo">
+            <option value="langevin" selected>Stochastic, drag plus random kicks</option>
+            <option value="berendsen">Rescaling, one factor on every velocity</option>
+            <option value="off">None, constant energy</option>
+          </select>
+        </label>
+        <div class="spacer"></div>
+        <div class="row">
+          <button id="d10go" class="primary">Start</button>
+          <button id="d10reset" class="ghost">Reset</button>
+          <span class="hint" id="d10msg"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3 id="d10title">Moving</h3>
+        <p class="hint" id="d10sub">Drag to turn it.</p>
+        <canvas id="d10view" class="view3d"></canvas>
+        <div class="spacer"></div>
+        <div class="grid g3" id="d10tiles"></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Energy</h3>
+        <p class="hint">Potential energy falls as kinetic energy rises and back again, a
+        thousand times a picosecond, while the sum of the two stays put. With a thermostat
+        running the sum does move, because a thermostat is adding and removing energy on
+        purpose.</p>
+        <div class="chartwrap"><canvas id="d10energy"></canvas><div class="tipbox"></div></div>
+      </div>
+      <div class="card">
+        <h3>Temperature</h3>
+        <p class="hint">Temperature is not a property an atom has. It is what you get from the
+        average kinetic energy once you divide by the number of ways the molecule can move, so
+        for a handful of atoms it swings about wildly and only its average means anything.</p>
+        <div class="chartwrap"><canvas id="d10tempchart"></canvas><div class="tipbox"></div></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>How long a step can you take?</h3>
+      <p class="hint">Longer steps mean less arithmetic for the same amount of simulated time,
+      and a step that is too long throws energy away. This runs the same half-picosecond at four
+      timesteps and reports how far the total energy wandered. The pattern in the last column is
+      the thing to look at.</p>
+      <div class="row">
+        <button id="d10sweep" class="primary">Try four timesteps</button>
+        <span class="hint" id="d10sweepmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="scroll"><table id="d10sweeptab"></table></div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>A bond length is a distribution</h3>
+      <p class="hint">Pick a bond, run for a while, and record its length at every step. The
+      spread has a predicted size: a spring of stiffness k at temperature T stretches by about
+      the square root of kT over k. Nothing about that prediction was put into the dynamics, so
+      agreement is a real check.</p>
+      <div class="row">
+        <label class="field" style="flex:0 0 220px">Bond
+          <select id="d10bond"></select>
+        </label>
+        <button id="d10dist" class="primary">Measure it</button>
+        <span class="hint" id="d10distmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="grid g2">
+        <div class="chartwrap"><canvas id="d10hist"></canvas><div class="tipbox"></div></div>
+        <div>
+          <div class="grid g2" id="d10disttiles"></div>
+          <div class="spacer"></div>
+          <p class="hint" id="d10distnote"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="module" id="orbitals">
+    <header>
+      <div class="eyebrow">Lesson 11</div>
+      <h2>Where the electrons go</h2>
+      <p class="lede">Nothing so far has mentioned an electron. Bond springs and van der Waals
+      spheres are a picture of a molecule with the electrons averaged away, and they cannot tell
+      you why benzene is stable or why a dye is coloured. This lesson puts the electrons back,
+      with the simplest calculation that still gets chemistry right.</p>
+    </header>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Pick a molecule</h3>
+        <label class="field">SMILES
+          <input type="text" id="o11in" class="mono" value="c1ccccc1" spellcheck="false"
+            autocapitalize="off" autocomplete="off">
+        </label>
+        <div id="o11err" class="err" role="alert"></div>
+        <div class="row" id="o11presets"></div>
+        <div class="spacer"></div>
+        <div class="grid g3" id="o11tiles"></div>
+        <div class="spacer"></div>
+        <p class="hint" id="o11note"></p>
+      </div>
+      <div class="card">
+        <h3>The matrix</h3>
+        <p class="hint">One row and one column per atom that has a p orbital sticking out of the
+        plane. The diagonal is how tightly that atom holds an electron, the off-diagonal entries
+        are how much an electron gains by spreading between two neighbours, and both are in
+        units of a quantity called beta. Finding the eigenvalues of this is the whole
+        method.</p>
+        <div class="scroll"><table id="o11matrix" class="matrix"></table></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>The orbitals</h3>
+        <p class="hint">Each rung is one molecular orbital, with the electrons that live in it
+        drawn as arrows. Click a rung to see where that orbital sits on the molecule.</p>
+        <div id="o11ladder"></div>
+      </div>
+      <div class="card">
+        <h3 id="o11which">The molecule</h3>
+        <p class="hint" id="o11whichsub">Circle size is how much of the orbital sits on that
+        atom. Filled and open circles are the two signs of the wave function, and a place where
+        the sign changes between neighbours is a node.</p>
+        <div id="o11draw"></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Does the gap predict the colour?</h3>
+      <p class="hint">A molecule absorbs light when a photon has exactly the energy needed to
+      lift an electron from the highest filled orbital to the lowest empty one. That energy is
+      the gap, in units of beta. The theory has no idea how big beta is, so the only way to find
+      out is to measure where real molecules absorb and fit it.</p>
+      <div class="row">
+        <button id="o11fit" class="primary">Fit beta to measured spectra</button>
+        <span class="hint" id="o11fitmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="grid g2">
+        <div class="chartwrap"><canvas id="o11fitchart"></canvas><div class="tipbox"></div></div>
+        <div class="scroll"><table id="o11fittab"></table></div>
+      </div>
+      <div class="spacer"></div>
+      <p class="note" id="o11fitnote"></p>
+    </div>
+  </section>
+
+  <section class="module" id="scf">
+    <header>
+      <div class="eyebrow">Lesson 12</div>
+      <h2>Solving for the electrons</h2>
+      <p class="lede">Every number on this site so far came from a parameter that somebody fitted
+      to an experiment: a bond wants to be 1.52 angstroms because Rappé and co-workers measured
+      that, and beta is 2.4 electron volts because we fitted it to absorption spectra two lessons
+      ago. This lesson has no fitted parameters at all. It writes down the energy of a molecule as
+      a function of where its electrons are, and solves for them. The only inputs are the nuclear
+      charges and the positions.</p>
+    </header>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Run a calculation</h3>
+        <p class="hint">The solver handles hydrogen and helium. A basis set for carbon needs p
+        functions, and the integrals over those are a long recursion that would not fit in a
+        browser lesson; the two-electron integrals over s functions are closed forms (Szabo and
+        Ostlund, <em>Modern Quantum Chemistry</em>, Appendix A).</p>
+        <div class="row" id="s12presets"></div>
+        <div class="spacer"></div>
+        <label class="field">Separation: <span id="s12rout" class="num"></span>
+          <input type="range" id="s12r" min="0.6" max="8" step="0.05" value="1.4">
+        </label>
+        <div class="row" style="gap:18px;align-items:center">
+          <label class="row" style="gap:7px;align-items:center">
+            <input type="radio" name="s12m" value="hf" checked>
+            <span class="hint">Hartree-Fock</span></label>
+          <label class="row" style="gap:7px;align-items:center">
+            <input type="radio" name="s12m" value="lda">
+            <span class="hint">local density exchange</span></label>
+        </div>
+        <div id="s12err" class="err" role="alert"></div>
+        <div class="spacer"></div>
+        <div class="grid g3" id="s12tiles"></div>
+        <div class="spacer"></div>
+        <p class="hint" id="s12note"></p>
+      </div>
+      <div class="card">
+        <h3>The self-consistent cycle</h3>
+        <p class="hint">An electron moves in the field of all the other electrons, and that field
+        is made of where the electrons are, which is what we are solving for. So the calculation
+        guesses, solves, rebuilds the field from the answer, and solves again. Each row below is
+        one pass, and the energy on it is the energy of the orbitals that pass produced. The
+        guess it starts from is a density of zero, which is to say electrons that have not yet
+        noticed each other.</p>
+        <div class="scroll"><table id="s12cycles"></table></div>
+        <div class="spacer"></div>
+        <p class="hint" id="s12cycnote"></p>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Where the electrons ended up</h3>
+        <p class="hint">The electron density along the line joining the two nuclei, in electrons
+        per cubic bohr. A bond is the pile-up between the nuclei; pull the atoms apart with the
+        slider above and watch it split in two.</p>
+        <div class="chartwrap"><canvas id="s12dens"></canvas><div class="tipbox"></div></div>
+      </div>
+      <div class="card">
+        <h3>The orbitals</h3>
+        <p class="hint">One row per molecular orbital, with its energy in hartree and the
+        electrons in it. The gap between the highest filled and the lowest empty orbital is the
+        same quantity the Huckel lesson fitted beta to, except that here it comes out in real
+        energy units with nothing fitted.</p>
+        <div id="s12ladder"></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Where Hartree-Fock breaks</h3>
+      <p class="hint">Pulling H<sub>2</sub> apart should end with two hydrogen atoms, and two
+      hydrogen atoms have an energy of exactly &minus;1 hartree. Run the curve and read the right
+      hand end.</p>
+      <div class="row">
+        <button id="s12scan" class="primary">Compute the energy curve</button>
+        <label class="row" style="gap:7px;align-items:center">
+          <input type="checkbox" id="s12scanlda">
+          <span class="hint">add the density functional</span></label>
+        <span class="hint" id="s12scanmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="grid g2">
+        <div class="chartwrap"><canvas id="s12curve"></canvas><div class="tipbox"></div></div>
+        <div class="scroll"><table id="s12scantab"></table></div>
+      </div>
+      <div class="spacer"></div>
+      <p class="note" id="s12scannote"></p>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Checking the grid</h3>
+      <p class="hint">Hartree-Fock needs no numerical integration: its exchange energy is a sum
+      over integrals that have closed forms. A density functional has none, because it is a
+      nonlinear function of the density, so it is integrated on a grid of points the way every
+      density functional program does it. A grid can be wrong, and there are two ways to find
+      out. Integrating the density has to give back the number of electrons that went in. And the
+      exchange energy of a hydrogen atom's exact density has a closed form, so the grid can be
+      checked against a number that owes nothing to any grid.</p>
+      <div class="row">
+        <button id="s12grid" class="primary">Test the grid</button>
+        <span class="hint" id="s12gridmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="scroll"><table id="s12gridtab"></table></div>
+      <div class="spacer"></div>
+      <p class="note" id="s12gridnote"></p>
+    </div>
+  </section>
+
+  <section class="module" id="docking">
+    <header>
+      <div class="eyebrow">Lesson 12</div>
+      <h2>Fitting one molecule to another</h2>
+      <p class="lede">A drug works by sticking to something. Given two molecules, where does the
+      smaller one sit on the larger one, and how tightly does it hold? This is the calculation
+      that screens libraries of millions of compounds, and it is two parts: a score that says
+      how good a given arrangement is, and a search that goes looking for the best one.</p>
+    </header>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Two molecules</h3>
+        <div class="grid g2">
+          <label class="field">The bigger one
+            <input type="text" id="k12host" class="mono" value="c1ccccc1" spellcheck="false"
+              autocapitalize="off" autocomplete="off">
+          </label>
+          <label class="field">The smaller one
+            <input type="text" id="k12guest" class="mono" value="C" spellcheck="false"
+              autocapitalize="off" autocomplete="off">
+          </label>
+        </div>
+        <div id="k12err" class="err" role="alert"></div>
+        <div class="row" id="k12presets"></div>
+        <div class="spacer"></div>
+        <div class="grid g2">
+          <label class="field">Random starts
+            <input type="range" id="k12tries" min="10" max="200" step="10" value="60">
+            <span class="hint" id="k12trieslbl">60</span>
+          </label>
+          <label class="field">Charge scale
+            <input type="range" id="k12cs" min="0" max="2.5" step="0.1" value="1">
+            <span class="hint" id="k12cslbl">1.0</span>
+          </label>
+        </div>
+        <div class="spacer"></div>
+        <div class="row">
+          <button id="k12go" class="primary">Search</button>
+          <span class="hint" id="k12msg"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3 id="k12title">The best arrangement found</h3>
+        <p class="hint" id="k12sub">Drag to turn it.</p>
+        <canvas id="k12view" class="view3d"></canvas>
+        <div class="spacer"></div>
+        <div class="grid g3" id="k12tiles"></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Did the search converge?</h3>
+        <p class="hint">Every random start, sorted by the score it reached. A flat shelf on the
+        left means many starts found the same answer and you can believe it. A staircase means
+        the search is still wandering and needs more starts.</p>
+        <div class="chartwrap"><canvas id="k12conv"></canvas><div class="tipbox"></div></div>
+      </div>
+      <div class="card">
+        <h3>What the score is made of</h3>
+        <p class="hint">Shape is the van der Waals term: two surfaces in contact, neither
+        overlapping. Charge is the attraction between the partial positives and negatives. Which
+        one wins decides the answer, and the slider above changes the balance.</p>
+        <div class="scroll"><table id="k12parts"></table></div>
+        <div class="spacer"></div>
+        <p class="hint" id="k12note"></p>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>How big should the charges be?</h3>
+      <p class="hint">A partial charge cannot be measured. A dipole moment can, and it is
+      fixed by the charges and where the atoms sit, which makes it the one honest check on
+      whether a set of charges is the right size. Run this, then set the slider above to the
+      number it gives and dock the water dimer again.</p>
+      <div class="row">
+        <button id="k12dip" class="primary">Compare dipole moments</button>
+        <span class="hint" id="k12dipmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="scroll"><table id="k12diptab"></table></div>
+      <div class="spacer"></div>
+      <p class="note" id="k12dipnote"></p>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="card">
+      <h3>Against the measurements, and what is missing</h3>
+      <p class="hint">Five pairs of molecules whose structures and binding energies have been
+      measured in the gas phase. The geometries come out close. The energies do not, and the
+      pattern in which ones fail is the useful part.</p>
+      <div class="row">
+        <button id="k12bench" class="primary">Dock all five</button>
+        <span class="hint" id="k12benchmsg"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="scroll"><table id="k12benchtab"></table></div>
+      <div class="spacer"></div>
+      <p class="note">Everything here is in a vacuum. A drug does not bind in a vacuum: it
+      binds in water, and before it can touch its target both surfaces have to shed the water
+      already stuck to them. That cost is often larger than the attraction that replaces it,
+      which is why a score like this one ranks compounds more reliably than it predicts how
+      tightly any single one will bind.</p>
+    </div>
+  </section>
+
   <section class="module" id="capstone">
     <header>
       <div class="eyebrow">Lesson 8 of 8</div>
@@ -1248,6 +1788,12 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
 <script src="ml.js"></script>
 <script src="depict.js"></script>
 <script src="sketch.js"></script>
+<script src="mech.js"></script>
+<script src="md.js"></script>
+<script src="quantum.js"></script>
+<script src="dock.js"></script>
+<script src="scf.js"></script>
+<script src="view3d.js"></script>
 <script src="supabase-config.js"></script>
 <script src="members.js"></script>
 <script src="app.js"></script>

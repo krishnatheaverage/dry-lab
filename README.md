@@ -5,16 +5,19 @@ no glassware. Built for schools that cannot afford a wet lab but can open a lapt
 
 **Live: https://drylabchem.com**
 
-Students type a molecule, see it drawn, compute descriptors from it, train a model
-on real measured data, and then go looking for the compounds the model gets wrong.
+Students type a molecule, see it drawn, compute descriptors from it, train a model on
+real measured data, find the compounds the model gets wrong, build the molecule in
+three dimensions, heat it up and watch it vibrate, dock it against another molecule,
+and solve the Hartree-Fock equations for its electrons.
 
-The lesson text, the chemistry and the models are all in this repository. There is no
-build step and no framework: the page is one HTML file, six scripts and two CSV files,
-served as they are.
+The lesson text, the chemistry, the models, the force field, the integrator and the
+quantum chemistry are all in this repository. There is no build step, no framework and
+no CDN: the page is one HTML file, eleven scripts and two CSV files, served as they
+are.
 
 ## The course
 
-Eight lessons in four units, about six hours end to end. The site opens on a course
+Thirteen lessons in six units, about ten hours end to end. The site opens on a course
 page that lists every unit, and one lesson is on screen at a time. Lessons carry a
 tick once a student presses the button at the foot of the page, and the rail keeps a
 running count, which is held in that browser and nowhere else.
@@ -44,10 +47,31 @@ running count, which is held in that browser and nowhere else.
    matrix, an ROC curve, and a demonstration of why accuracy is the wrong score when
    97% of the answers are "no".
 
-**Unit 4, your own question.**
+**Unit 4, molecules in space.**
 
-8. **Your own question.** An open capstone with a write-up that fills in the real
-   numbers from whatever the student ran.
+8. **A molecule in three dimensions.** A UFF force field written out in full (Rappé
+   *et al.*, *J. Am. Chem. Soc.* 114, 10024, 1992), Gasteiger partial charges, and a
+   conjugate-gradient minimiser. Bond lengths and angles are checked against measured
+   values on screen, and the gradient is checked against a numerical derivative.
+9. **Atoms in motion.** Velocity Verlet on every atom, a Langevin thermostat, a
+   trajectory you can watch, and a timestep you can push until the energy blows up.
+
+**Unit 5, electrons and binding.**
+
+10. **Where the electrons go.** Hückel theory, the orbitals of benzene, and the one
+    parameter fitted to measured absorption spectra.
+11. **Solving for the electrons.** Hartree-Fock and exchange-only local density theory
+    over STO-3G Gaussians, with the integrals in closed form. No fitted parameters at
+    all. Ends on the H₂ energy curve, where Hartree-Fock misses the dissociation limit
+    by 245 kcal/mol for a reason the lesson derives by hand.
+12. **Fitting one molecule to another.** A scoring function, a Nelder-Mead search over
+    six rigid-body degrees of freedom, and what it gets wrong about two water
+    molecules.
+
+**Unit 6, your own question.**
+
+13. **Your own question.** An open capstone with a write-up that fills in the real
+    numbers from whatever the student ran.
 
 ## The data
 
@@ -123,15 +147,85 @@ since molecular weight, heavy-atom count and carbon count carry nearly the same
 information. And the worst-predicted compounds are uric acid, guanine and alloxantin,
 flat molecules that hydrogen-bond into crystals the descriptors cannot see.
 
+## What the physics reproduces
+
+The force field, the integrator, the Huckel solver and the SCF were each checked
+against a number that does not come from this code. Every figure below is what the
+repository produces now.
+
+**Geometry** (UFF, after conjugate-gradient minimisation):
+
+| Quantity | Dry Lab | Measured |
+|---|---|---|
+| Water H-O-H angle | 104.5° | 104.5° |
+| Methane H-C-H angle | 109.5° | 109.5° |
+| Ethane C-C | 1.519 Å | 1.535 Å |
+| Ethane rotation barrier | 2.96 kcal/mol | 2.9 kcal/mol |
+| Benzene C-C, and ring flatness | 1.399 Å, 0.0000 Å out of plane | 1.397 Å, flat |
+| Ethyne C≡C, H-C-C | 1.206 Å, 180.0° | 1.203 Å, 180° |
+| Cyclohexane ring torsions | ±56° (a chair) | ±55° |
+| Amide O=C-N-C, C-N | 180.0°, 1.372 Å | planar, 1.33 Å |
+
+The analytical gradient agrees with a central difference to 2 × 10⁻⁸ relative error,
+checked term by term on jolted geometries rather than at a minimum, because at a
+minimum a torsion error is invisible. All 1,128 ESOL compounds build in 20 ms each
+with no crash, no NaN and no overlapping atoms.
+
+**Dynamics**: energy drift scales as the square of the timestep, as velocity Verlet
+requires, and bond-length fluctuations match √(kT/k) across eight test cases.
+
+**Hückel theory** reproduces every textbook eigenvalue exactly. Fitting β to measured
+absorption maxima gives R² = 0.993 within the polyenes, but only with a 2.42 eV
+intercept, which is the electron repulsion the method leaves out. Both fits are
+reported.
+
+**Hartree-Fock and local density theory** over STO-3G:
+
+| Quantity | Dry Lab | Reference |
+|---|---|---|
+| H₂ total energy at 1.4 a₀ | −1.116714 Eh | −1.1167 Eh |
+| H₂ orbital energies | −0.5782, +0.6703 Eh | −0.5782, +0.6703 Eh |
+| HeH⁺ at 1.4632 a₀ (ζ = 2.0925) | −2.860659 Eh | −2.8606 Eh |
+| He atom | −2.807784 Eh | −2.8077 Eh |
+| H₂ bond length | 0.712 Å | 0.712 Å (HF/STO-3G) |
+| H₂ at 8 a₀ | −0.610 Eh | −0.613 Eh (analytic RHF limit) |
+| Exchange grid, electron count | 1.00000000 | 1 |
+| LDA exchange of the exact H 1s density | −0.212741503 Eh | −0.212741503 Eh (closed form) |
+
+That last row is the integration grid agreeing with a closed form to fifteen digits.
+The row above it is the point of lesson 11: restricted Hartree-Fock misses the H₂
+dissociation limit by 245 kcal/mol, and the limit it reaches instead can be derived by
+hand.
+
+**Docking** gets the shape of the water dimer right and its strength wrong. All 80 of
+80 random starts reach the same pose, with a hydrogen pointing at the other molecule's
+oxygen, which is the hydrogen bond. The distance comes out at 2.83 Å against a
+measured 1.95, and the energy at −1.13 kcal/mol against a measured −5.0. Scaling the
+partial charges by 2.0 gives −4.29 kcal/mol and 2.60 Å, so most of the shortfall is
+the charges rather than the search.
+
+Three limitations are taught rather than hidden. Gasteiger charges come out about 1.4×
+too small, which the dipole moments show directly and which is most of why the water
+dimer above is weak. Exchange-only local density theory recovers 68.1% of the exact
+exchange energy of a hydrogen atom, and the missing third is the approximation, not
+the grid. And torsion populations from short trajectories are statistically unstable,
+so the dynamics lesson validates on bond fluctuations instead and says why.
+
 ## Files
 
 | File | What it holds |
 |---|---|
-| `index.html` | the page, the styles, and the text of all eight modules |
+| `index.html` | the page, the styles, and the text of all thirteen lessons |
 | `chem.js` | SMILES parser, rings, aromaticity, descriptors |
 | `depict.js` | 2D coordinates and the structure drawing |
 | `sketch.js` | the structure editor, and the SMILES writer behind it |
 | `ml.js` | ridge regression, logistic regression, cross-validation, metrics |
+| `mech.js` | the UFF force field, Gasteiger charges, and the minimiser |
+| `md.js` | velocity Verlet, thermostats, and trajectory statistics |
+| `quantum.js` | Hückel theory and the symmetric eigensolver |
+| `scf.js` | Gaussian integrals, Hartree-Fock, the LDA functional and its grid |
+| `dock.js` | the scoring function and the Nelder-Mead pose search |
+| `view3d.js` | the 3D molecule renderer, on a plain canvas |
 | `app.js` | the modules, the charts and the interface |
 | `data/` | the two datasets as CSV |
 | `members.js` | the optional member counter |
@@ -199,10 +293,19 @@ Then open `http://localhost:8000`.
 Lessons 1 and 2 stand alone and need about one period each. Lessons 3 through 6 run
 best as a sequence, because lesson 6 only makes sense once students have watched
 their own model score well in lesson 5. Lesson 7 can be skipped if the class has not
-met probability yet. Lesson 8 is the one worth two weeks.
+met probability yet. Lesson 13 is the one worth two weeks.
+
+Units 4 and 5 do not depend on units 2 and 3 and can be taught first. They need
+trigonometry and the idea of a derivative; lesson 11 also assumes a student has met
+matrices, although it shows the whole calculation rather than asking for any of it.
+A class that has done none of that can still run the lessons and read the comparisons
+against measurement, which is most of the value.
 
 The questions in lesson 6 have no answer key on purpose. The compounds the model
 fails on fail for chemical reasons, and arguing about why is worth the class time.
+Lesson 11 ends the same way: the H2 curve goes to the wrong place, and working out
+what a single orbital can and cannot describe is the lesson rather than a footnote
+to it.
 
 ## Licence
 

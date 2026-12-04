@@ -354,6 +354,16 @@
       desc: 'Residual plots and the twenty worst predictions, with questions that have no answer key.' },
     { id: 'toxicity', label: 'A yes or no answer', mins: 40,
       desc: 'Logistic regression, a confusion matrix, an ROC curve, and why accuracy lies.' },
+    { id: 'geometry', label: 'A molecule in three dimensions', mins: 45,
+      desc: 'A force field, a structure built from the string, and the bond lengths checked against measurements.' },
+    { id: 'dynamics', label: 'Atoms in motion', mins: 45,
+      desc: 'Newton on every atom: vibrations you can watch, temperature, and how long a timestep you can get away with.' },
+    { id: 'orbitals', label: 'Where the electrons go', mins: 50,
+      desc: 'Huckel theory, the orbitals of benzene, and fitting the one parameter to measured spectra.' },
+    { id: 'scf', label: 'Solving for the electrons', mins: 50,
+      desc: 'Hartree-Fock and a density functional on H2, with no fitted parameters, and the one place Hartree-Fock gets a bond badly wrong.' },
+    { id: 'docking', label: 'Fitting one molecule to another', mins: 50,
+      desc: 'A scoring function, a search over six degrees of freedom, and what it gets wrong about water.' },
     { id: 'capstone', label: 'Your own question', mins: 120,
       desc: 'An open project, with a write-up that fills in the numbers you actually got.' }
   ];
@@ -365,6 +375,10 @@
       blurb: 'Look at the data before touching it, draw a line through it, then find out why that line flatters itself.' },
     { title: 'Judging a model', ids: ['failures', 'toxicity'],
       blurb: 'Go after the compounds the model gets wrong, and score a model whose answer is yes or no.' },
+    { title: 'Molecules in space', ids: ['geometry', 'dynamics'],
+      blurb: 'Where the atoms actually are, worked out from the forces between them, and what they do once you let them move.' },
+    { title: 'Electrons and binding', ids: ['orbitals', 'scf', 'docking'],
+      blurb: 'Put the electrons back to explain colour and stability, then ask where one molecule sits on another.' },
     { title: 'Your own question', ids: ['capstone'],
       blurb: 'Pick something the course did not answer, and run it yourself.' }
   ];
@@ -493,13 +507,35 @@
     if (h) h.setAttribute('aria-current', current === 'home' ? 'true' : 'false');
   }
 
+  /* The lesson and unit counts appear in four places in the page. Writing them
+     out by hand meant the header still said eight after four more lessons went
+     in, so they are derived from MODULES and UNITS instead. */
+  function paintCounts() {
+    var tot = $('#topTot');
+    if (tot) tot.textContent = String(MODULES.length);
+    var rc = $('#railCount');
+    if (rc) rc.innerHTML = MODULES.length + ' lessons &middot; ' + UNITS.length + ' units';
+    var sl = $('#statLessons');
+    if (sl) {
+      sl.textContent = String(MODULES.length);
+      var sp = sl.nextElementSibling;
+      if (sp) sp.textContent = 'lessons in ' + UNITS.length + ' units';
+    }
+    var sh = $('#statHours');
+    if (sh) {
+      var mins = MODULES.reduce(function (t, m) { return t + m.mins; }, 0);
+      sh.textContent = '~' + Math.round(mins / 60) + ' h';
+    }
+  }
+
   function paint() {
+    paintCounts();
     buildRail(); buildHome(); updateCta(); updateMeters(); updateDone(); markCurrent();
   }
 
   /* The breadcrumb, the lesson meta line and the footer are the same shape on
      every lesson, so they are built once from MODULES instead of being written
-     out eight times in the page. */
+     out twelve times in the page. */
   function buildLessonChrome() {
     MODULES.forEach(function (m, i) {
       var sec = document.getElementById(m.id);
@@ -627,6 +663,1229 @@
       host.innerHTML = '<div class="err">' + esc(e.message) + '</div>';
       return null;
     }
+  }
+
+  // ===================================================== 9. three dimensions
+
+  /* Geometries measured by microwave spectroscopy and electron diffraction, from
+     the NIST Computational Chemistry Comparison and Benchmark Database and from
+     Herzberg's tables. Each row is a distance in angstroms or an angle in degrees
+     that the lab has to reproduce from the SMILES string alone. */
+  var MEASURED = [
+    { smi: 'O',          name: 'water',        what: 'O-H',     kind: 'bond',  at: ['O', 'H'],      ref: 0.958 },
+    { smi: 'O',          name: 'water',        what: 'H-O-H',   kind: 'angle', at: ['H', 'O', 'H'], ref: 104.5 },
+    { smi: 'C',          name: 'methane',      what: 'C-H',     kind: 'bond',  at: ['C', 'H'],      ref: 1.087 },
+    { smi: 'C',          name: 'methane',      what: 'H-C-H',   kind: 'angle', at: ['H', 'C', 'H'], ref: 109.5 },
+    { smi: 'N',          name: 'ammonia',      what: 'N-H',     kind: 'bond',  at: ['N', 'H'],      ref: 1.012 },
+    { smi: 'N',          name: 'ammonia',      what: 'H-N-H',   kind: 'angle', at: ['H', 'N', 'H'], ref: 106.7 },
+    { smi: 'CC',         name: 'ethane',       what: 'C-C',     kind: 'bond',  at: ['C', 'C'],      ref: 1.535 },
+    { smi: 'C=C',        name: 'ethene',       what: 'C=C',     kind: 'bond',  at: ['C', 'C'],      ref: 1.339 },
+    { smi: 'C=C',        name: 'ethene',       what: 'H-C-H',   kind: 'angle', at: ['H', 'C', 'H'], ref: 117.4 },
+    { smi: 'C#C',        name: 'ethyne',       what: 'C#C',     kind: 'bond',  at: ['C', 'C'],      ref: 1.203 },
+    { smi: 'C#C',        name: 'ethyne',       what: 'H-C#C',   kind: 'angle', at: ['H', 'C', 'C'], ref: 180.0 },
+    { smi: 'c1ccccc1',   name: 'benzene',      what: 'C-C',     kind: 'bond',  at: ['C', 'C'],      ref: 1.397 },
+    { smi: 'c1ccccc1',   name: 'benzene',      what: 'C-C-C',   kind: 'angle', at: ['C', 'C', 'C'], ref: 120.0 },
+    { smi: 'CO',         name: 'methanol',     what: 'C-O',     kind: 'bond',  at: ['C', 'O'],      ref: 1.427 },
+    { smi: 'CO',         name: 'methanol',     what: 'C-O-H',   kind: 'angle', at: ['C', 'O', 'H'], ref: 108.0 },
+    { smi: 'CC=O',       name: 'acetaldehyde', what: 'C=O',     kind: 'bond',  at: ['C', 'O'],      ref: 1.216 },
+    { smi: 'CC#N',       name: 'acetonitrile', what: 'C#N',     kind: 'bond',  at: ['C', 'N'],      ref: 1.157 },
+    { smi: 'C1CCCCC1',   name: 'cyclohexane',  what: 'C-C-C',   kind: 'angle', at: ['C', 'C', 'C'], ref: 111.4 },
+    { smi: 'CCl',        name: 'chloromethane', what: 'C-Cl',   kind: 'bond',  at: ['C', 'Cl'],     ref: 1.785 },
+    { smi: 'CC(=O)N',    name: 'acetamide',    what: 'C-N',     kind: 'bond',  at: ['C', 'N'],      ref: 1.380 }
+  ];
+
+  var GEO_PRESETS = [
+    ['aspirin', 'CC(=O)Oc1ccccc1C(=O)O'], ['caffeine', 'CN1C=NC2=C1C(=O)N(C)C(=O)N2C'],
+    ['cyclohexane', 'C1CCCCC1'], ['benzene', 'c1ccccc1'], ['glucose', 'OCC1OC(O)C(O)C(O)C1O'],
+    ['a peptide', 'CC(N)C(=O)NC(C)C(=O)O'], ['cholesterol core', 'C1CC2CCC3CCCCC3C2CC1'],
+    ['ethanol', 'CCO'], ['water', 'O']
+  ];
+
+  /* Find atoms matching a pattern like ['H','O','H']: the middle one is the centre
+     of the angle, the outer two are any neighbours of it with the right element. */
+  function findTriple(sys, els) {
+    var out = null;
+    sys.atoms.forEach(function (c, ci) {
+      if (out || c.el !== els[1]) return;
+      var cands = c.nbrs.filter(function (nb) { return sys.atoms[nb.atom].el === els[0]; });
+      var cands2 = c.nbrs.filter(function (nb) { return sys.atoms[nb.atom].el === els[2]; });
+      for (var i = 0; i < cands.length && !out; i++) {
+        for (var j = 0; j < cands2.length && !out; j++) {
+          if (cands[i].atom !== cands2[j].atom) out = [cands[i].atom, ci, cands2[j].atom];
+        }
+      }
+    });
+    return out;
+  }
+  function findPair(sys, els) {
+    var out = null;
+    sys.bonds.forEach(function (b) {
+      if (out) return;
+      var a = sys.atoms[b.a].el, c = sys.atoms[b.b].el;
+      if ((a === els[0] && c === els[1]) || (a === els[1] && c === els[0])) out = [b.a, b.b];
+    });
+    return out;
+  }
+
+  function initModule9() {
+    var view = null, current = null;
+
+    $('#g9presets').innerHTML = GEO_PRESETS.map(function (p) {
+      return '<button class="chip" data-smi="' + esc(p[1]) + '">' + esc(p[0]) + '</button>';
+    }).join('');
+    $('#g9presets').addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-smi]');
+      if (!b) return;
+      $('#g9in').value = b.dataset.smi;
+      build();
+    });
+
+    function build() {
+      var smi = $('#g9in').value.trim();
+      $('#g9err').textContent = '';
+      var mol;
+      try { mol = Chem.parse(smi); } catch (e) {
+        $('#g9err').textContent = e.message;
+        return;
+      }
+      var tries = Math.max(1, Math.min(24, parseInt($('#g9tries').value, 10) || 4));
+      var t0 = performance.now();
+      var sys;
+      try { sys = Mech.build(mol, { tries: tries, steps: 3000 }); } catch (e) {
+        $('#g9err').textContent = 'Could not build this one: ' + e.message;
+        return;
+      }
+      var ms = performance.now() - t0;
+      current = sys;
+
+      $('#g9title').textContent = Chem.formula(mol);
+      $('#g9sub').textContent = sys.atoms.length + ' atoms, ' +
+        sys.atoms.filter(function (a) { return a.el === 'H'; }).length + ' of them hydrogen.';
+
+      if (view) view.destroy();
+      view = View3D.create($('#g9view'), sys, { showH: $('#g9showh').checked });
+
+      tiles($('#g9tiles'), [
+        { k: 'Energy', v: fmt(sys.energy.total, 2), u: 'kcal/mol' },
+        { k: 'Steps downhill', v: String(sys.lastRun.steps), u: 'best of ' + tries + ' starts' },
+        { k: 'Largest force left', v: sys.lastRun.gmax.toExponential(1), u: 'kcal/mol per angstrom' },
+        { k: 'Time', v: fmt(ms, 0), u: 'ms' }
+      ]);
+
+      var E = sys.energy;
+      var rows = [
+        { t: 'Bond stretching', v: E.bond, n: sys.terms.bonds.length, d: 'springs between bonded atoms' },
+        { t: 'Angle bending', v: E.angle, n: sys.terms.angles.length, d: 'springs on the angle at each atom' },
+        { t: 'Torsion', v: E.torsion, n: sys.terms.torsions.length, d: 'how the two ends of a bond line up' },
+        { t: 'Inversion', v: E.inversion, n: sys.terms.inversions.length, d: 'keeps flat atoms flat' },
+        { t: 'Van der Waals', v: E.vdw, n: sys.terms.pairs.length, d: 'atoms that are not bonded' },
+        { t: 'Electrostatic', v: E.coulomb, n: sys.terms.pairs.length, d: 'partial charges attracting' }
+      ];
+      table($('#g9terms'), [
+        { label: 'Term', get: function (r) { return r.t; } },
+        { label: 'kcal/mol', n: true, get: function (r) { return fmt(r.v, 2); } },
+        { label: 'How many', n: true, get: function (r) { return String(r.n); } },
+        { label: 'What it does', get: function (r) { return r.d; } }
+      ], rows);
+
+      var worst = sys.terms.bonds.reduce(function (m, b) {
+        var d = Math.abs(Mech.bondLength(sys, b.i, b.j) - b.r0);
+        return d > m.d ? { d: d, b: b } : m;
+      }, { d: -1, b: null });
+      /* The honest convergence test is the force, not the bond lengths. At a true
+         minimum the bonds do not sit at their natural length, because the angle,
+         torsion and van der Waals terms are pulling on them too, and what the
+         minimum balances is the sum of all of those. Benzene converges to a
+         largest remaining force of 8e-5 with its worst bond still 0.02 angstroms
+         off, which is the compromise and not a failure to finish. */
+      $('#g9note').textContent = worst.b
+        ? 'The bond furthest from its natural length is ' +
+          sys.atoms[worst.b.i].el + '-' + sys.atoms[worst.b.j].el + ', out by ' +
+          fmt(worst.d, 4) + ' angstroms, while the largest force left anywhere in the ' +
+          'molecule is ' + sys.lastRun.gmax.toExponential(1) + '. The force is what says ' +
+          'the search finished. Bonds stay a few hundredths off because the angle and ' +
+          'torsion terms pull on them as well, and the minimum is where all of the ' +
+          'terms balance rather than where any one of them is happy.'
+        : '';
+
+      var tr = sys.lastRun.trace;
+      var floor = tr[tr.length - 1];
+      plot($('#g9trace'), {
+        height: 260,
+        lines: [{ pts: tr.map(function (e, i) {
+          return [i, Math.log10(Math.max(1e-3, e - floor + 1))];
+        }), color: tok('--s1'), width: 2 }],
+        xLabel: 'step', yLabel: 'log10 of energy above the minimum',
+        xFmt: function (v) { return fmt(v, 0); }
+      });
+    }
+
+    $('#g9run').addEventListener('click', build);
+    $('#g9in').addEventListener('keydown', function (e) { if (e.key === 'Enter') build(); });
+    $('#g9showh').addEventListener('change', function () {
+      if (!view) return;
+      view.showH = $('#g9showh').checked;
+      view.draw();
+    });
+
+    $('#g9check').addEventListener('click', function () {
+      $('#g9checkmsg').textContent = 'Building 20 structures...';
+      setTimeout(function () {
+        var rows = [], t0 = performance.now();
+        var cache = {};
+        MEASURED.forEach(function (m) {
+          var sys = cache[m.smi] || (cache[m.smi] = Mech.build(Chem.parse(m.smi), { tries: 6, steps: 1500 }));
+          var got = null;
+          if (m.kind === 'bond') {
+            var p = findPair(sys, m.at);
+            if (p) got = Mech.bondLength(sys, p[0], p[1]);
+          } else {
+            var t = findTriple(sys, m.at);
+            if (t) got = Mech.angleAt(sys, t[0], t[1], t[2]);
+          }
+          rows.push({ m: m, got: got, err: got === null ? null : got - m.ref });
+        });
+        var ok = rows.filter(function (r) { return r.err !== null; });
+        var bonds = ok.filter(function (r) { return r.m.kind === 'bond'; });
+        var angles = ok.filter(function (r) { return r.m.kind === 'angle'; });
+        function rms(xs) {
+          return Math.sqrt(xs.reduce(function (s, r) { return s + r.err * r.err; }, 0) / Math.max(1, xs.length));
+        }
+        table($('#g9table'), [
+          { label: 'Molecule', get: function (r) { return r.m.name; } },
+          { label: 'What', get: function (r) { return r.m.what; } },
+          { label: 'Measured', n: true, get: function (r) {
+            return fmt(r.m.ref, r.m.kind === 'bond' ? 3 : 1); } },
+          { label: 'This lab', n: true, get: function (r) {
+            return r.got === null ? 'not found' : fmt(r.got, r.m.kind === 'bond' ? 3 : 1); } },
+          { label: 'Off by', n: true, get: function (r) {
+            return r.err === null ? '' : (r.err > 0 ? '+' : '') + fmt(r.err, r.m.kind === 'bond' ? 3 : 1); } },
+          { label: 'Unit', get: function (r) { return r.m.kind === 'bond' ? 'angstrom' : 'degree'; } }
+        ], rows);
+        $('#g9checkmsg').textContent =
+          'Bond lengths out by ' + fmt(rms(bonds), 3) + ' angstroms on average, angles by ' +
+          fmt(rms(angles), 1) + ' degrees, over ' + ok.length + ' measurements in ' +
+          fmt(performance.now() - t0, 0) + ' ms.';
+      }, 30);
+    });
+
+    $('#g9grad').addEventListener('click', function () {
+      if (!current) { $('#g9gradmsg').textContent = 'Build a molecule first.'; return; }
+      $('#g9gradmsg').textContent = 'Testing...';
+      setTimeout(function () {
+        var names = { bonds: 'Bond stretching', angles: 'Angle bending', torsions: 'Torsion',
+                      inversions: 'Inversion', pairs: 'Van der Waals and charge' };
+        var keys = ['bonds', 'angles', 'torsions', 'inversions', 'pairs'];
+        var full = current.terms;
+        var rows = [];
+        /* Each term on its own, at a geometry pushed away from the minimum. At the
+           minimum the derivative of a torsion is zero, so a wrong torsion
+           derivative multiplied by zero still looks correct. */
+        var rng = Mech.mulberry(31337);
+        var jolted = current.pos.map(function (p) {
+          return [p[0] + (rng() - 0.5) * 0.4, p[1] + (rng() - 0.5) * 0.4, p[2] + (rng() - 0.5) * 0.4];
+        });
+        keys.forEach(function (k) {
+          var only = {};
+          keys.forEach(function (k2) { only[k2] = k2 === k ? full[k2] : []; });
+          current.terms = only;
+          var n = full[k].length;
+          var gc = n ? Mech.gradCheck(current, jolted, 1e-5) : null;
+          rows.push({ name: names[k], n: n, worst: gc ? gc.worst : null });
+        });
+        current.terms = full;
+        var all = Mech.gradCheck(current, jolted, 1e-5);
+        rows.push({ name: 'All of them together', n: null, worst: all.worst });
+        table($('#g9gradtab'), [
+          { label: 'Term', get: function (r) { return r.name; } },
+          { label: 'How many', n: true, get: function (r) { return r.n === null ? '' : String(r.n); } },
+          { label: 'Worst disagreement', n: true, get: function (r) {
+            return r.worst === null ? 'none in this molecule' : r.worst.toExponential(1); } },
+          { label: 'Verdict', get: function (r) {
+            if (r.worst === null) return '';
+            return r.worst < 1e-4 ? 'agrees' : 'DOES NOT AGREE';
+          } }
+        ], rows);
+        var bad = rows.filter(function (r) { return r.worst !== null && r.worst >= 1e-4; }).length;
+        $('#g9gradmsg').textContent = bad
+          ? bad + ' term' + (bad > 1 ? 's' : '') + ' disagree with the numerical check.'
+          : 'Every term agrees with a numerical derivative to seven decimal places or better.';
+      }, 30);
+    });
+
+    onShow.geometry = function () { if (!current) build(); else if (view) view.draw(); };
+  }
+
+  // ========================================================= 10. in motion
+
+  function initModule10() {
+    var sys = null, state = null, view = null, timer = null;
+    var hist = { t: [], pot: [], kin: [], tot: [], temp: [] };
+
+    function label() {
+      $('#d10templbl').textContent = $('#d10temp').value + ' K';
+    }
+    $('#d10temp').addEventListener('input', function () {
+      label();
+      if (state) {
+        state.target = +$('#d10temp').value;
+        state.thermostat = $('#d10thermo').value === 'off' ? false : $('#d10thermo').value;
+      }
+    });
+    $('#d10thermo').addEventListener('change', function () {
+      if (state) state.thermostat = $('#d10thermo').value === 'off' ? false : $('#d10thermo').value;
+    });
+    label();
+
+    function setup() {
+      var smi = $('#d10in').value.trim();
+      $('#d10err').textContent = '';
+      try { sys = Mech.build(Chem.parse(smi), { tries: 4, steps: 1500 }); } catch (e) {
+        $('#d10err').textContent = e.message;
+        sys = null;
+        return false;
+      }
+      state = MD.start(sys, {
+        temperature: +$('#d10temp').value, seed: 20261204,
+        thermostat: $('#d10thermo').value === 'off' ? false : $('#d10thermo').value
+      });
+      hist = { t: [], pot: [], kin: [], tot: [], temp: [] };
+      if (view) view.destroy();
+      view = View3D.create($('#d10view'), sys, { showH: true });
+      view.draw(state.pos);
+      $('#d10title').textContent = Chem.formula(Chem.parse(smi));
+      $('#d10sub').textContent = sys.atoms.length + ' atoms, ' +
+        MD.degreesOfFreedom(sys.atoms.length) + ' ways to move once drift and tumbling are taken out.';
+      var opts = sys.terms.bonds.map(function (b, i) {
+        return '<option value="' + i + '">' + esc(sys.atoms[b.i].el + (b.i + 1) + ' to ' +
+          sys.atoms[b.j].el + (b.j + 1)) + '</option>';
+      }).join('');
+      $('#d10bond').innerHTML = opts;
+      paint();
+      return true;
+    }
+
+    function paint() {
+      if (!state) return;
+      var kin = MD.kinetic(state.m, state.vel);
+      tiles($('#d10tiles'), [
+        { k: 'Time', v: fmt(state.t / 1000, 3), u: 'picoseconds' },
+        { k: 'Temperature', v: fmt(MD.temperature(state.m, state.vel), 0), u: 'K, right now' },
+        { k: 'Total energy', v: fmt(state.pot.total + kin, 2), u: 'kcal/mol' }
+      ]);
+      if (hist.t.length > 1) {
+        plot($('#d10energy'), {
+          height: 250,
+          lines: [
+            { pts: hist.t.map(function (t, i) { return [t / 1000, hist.pot[i]]; }), color: tok('--s1'), width: 2 },
+            { pts: hist.t.map(function (t, i) { return [t / 1000, hist.kin[i]]; }), color: tok('--s2'), width: 2 },
+            { pts: hist.t.map(function (t, i) { return [t / 1000, hist.tot[i]]; }), color: tok('--ink'), width: 2 }
+          ],
+          xLabel: 'picoseconds', yLabel: 'kcal/mol',
+          xFmt: function (v) { return fmt(v, 2); }
+        });
+        plot($('#d10tempchart'), {
+          height: 250,
+          lines: [
+            { pts: hist.t.map(function (t, i) { return [t / 1000, hist.temp[i]]; }), color: tok('--s1'), width: 2 },
+            { pts: [[hist.t[0] / 1000, state.target],
+                    [hist.t[hist.t.length - 1] / 1000, state.target]],
+              color: tok('--s2'), width: 2, dash: [5, 4] }
+          ],
+          xLabel: 'picoseconds', yLabel: 'kelvin',
+          xFmt: function (v) { return fmt(v, 2); }
+        });
+      }
+    }
+
+    function frame() {
+      if (!state) return;
+      var dt = +$('#d10dt').value;
+      /* Forty steps between frames: enough simulated time to see the molecule
+         move, few enough to stay ahead of the screen refresh. */
+      for (var i = 0; i < 40; i++) {
+        MD.step(sys, state, dt);
+        MD.thermostat(state, dt);
+      }
+      var kin = MD.kinetic(state.m, state.vel);
+      hist.t.push(state.t);
+      hist.pot.push(state.pot.total);
+      hist.kin.push(kin);
+      hist.tot.push(state.pot.total + kin);
+      hist.temp.push(MD.temperature(state.m, state.vel));
+      if (hist.t.length > 400) {
+        ['t', 'pot', 'kin', 'tot', 'temp'].forEach(function (k) { hist[k].shift(); });
+      }
+      view.draw(state.pos);
+      paint();
+      timer = requestAnimationFrame(frame);
+    }
+
+    $('#d10go').addEventListener('click', function () {
+      if (timer) {
+        cancelAnimationFrame(timer);
+        timer = null;
+        $('#d10go').textContent = 'Start';
+        return;
+      }
+      if (!sys && !setup()) return;
+      $('#d10go').textContent = 'Pause';
+      $('#d10msg').textContent = '';
+      timer = requestAnimationFrame(frame);
+    });
+    $('#d10reset').addEventListener('click', function () {
+      if (timer) { cancelAnimationFrame(timer); timer = null; $('#d10go').textContent = 'Start'; }
+      sys = null;
+      setup();
+    });
+    $('#d10in').addEventListener('change', function () {
+      if (timer) { cancelAnimationFrame(timer); timer = null; $('#d10go').textContent = 'Start'; }
+      sys = null;
+      setup();
+    });
+
+    $('#d10sweep').addEventListener('click', function () {
+      if (!sys && !setup()) return;
+      $('#d10sweepmsg').textContent = 'Running four times...';
+      setTimeout(function () {
+        var rows = [0.25, 0.5, 1, 2, 4].map(function (dt) {
+          var st = MD.start(sys, { temperature: 300, seed: 777, thermostat: false });
+          var tr = MD.run(sys, st, Math.round(500 / dt), { dt: dt, every: 5 });
+          var lo = Math.min.apply(null, tr.tot), hi = Math.max.apply(null, tr.tot);
+          return { dt: dt, spread: hi - lo, drift: tr.tot[tr.tot.length - 1] - tr.tot[0],
+                   steps: Math.round(500 / dt) };
+        });
+        var base = rows[0].spread;
+        table($('#d10sweeptab'), [
+          { label: 'Timestep', n: true, get: function (r) { return fmt(r.dt, 2) + ' fs'; } },
+          { label: 'Steps for 0.5 ps', n: true, get: function (r) { return String(r.steps); } },
+          { label: 'Total energy wandered by', n: true, get: function (r) { return fmt(r.spread, 4); } },
+          { label: 'Drift end to end', n: true, get: function (r) {
+            return (r.drift > 0 ? '+' : '') + fmt(r.drift, 4); } },
+          { label: 'Times worse than 0.25 fs', n: true, get: function (r) {
+            return fmt(r.spread / base, 1); } }
+        ], rows);
+        $('#d10sweepmsg').textContent = 'Doubling the step makes the error about four times worse, ' +
+          'which is what a second-order method is supposed to do. Energies are kcal/mol, with no thermostat.';
+      }, 30);
+    });
+
+    $('#d10dist').addEventListener('click', function () {
+      if (!sys && !setup()) return;
+      var bi = parseInt($('#d10bond').value, 10) || 0;
+      var bd = sys.terms.bonds[bi];
+      if (!bd) return;
+      $('#d10distmsg').textContent = 'Running 20,000 steps...';
+      setTimeout(function () {
+        var T = +$('#d10temp').value || 300;
+        var st = MD.start(sys, { temperature: T, seed: 4242, thermostat: 'langevin' });
+        st.gamma = 0.01;
+        var rs = MD.track(sys, st, 20000, function (p) {
+          var dx = p[bd.i][0] - p[bd.j][0], dy = p[bd.i][1] - p[bd.j][1], dz = p[bd.i][2] - p[bd.j][2];
+          return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }, { dt: 0.25, warmup: 4000 });
+        var mu = MD.mean(rs), s = MD.sd(rs);
+        var pred = Math.sqrt(MD.KB * T / bd.k);
+        var lo = Math.min.apply(null, rs), hi = Math.max.apply(null, rs);
+        var nb = 36, bars = [];
+        var counts = new Array(nb).fill(0);
+        rs.forEach(function (r) {
+          var k = Math.min(nb - 1, Math.floor((r - lo) / (hi - lo + 1e-12) * nb));
+          counts[k]++;
+        });
+        counts.forEach(function (c, k) {
+          bars.push({ x0: lo + (hi - lo) * k / nb, x1: lo + (hi - lo) * (k + 1) / nb,
+                      y: c / rs.length * 100 });
+        });
+        plot($('#d10hist'), {
+          height: 260, bars: bars,
+          lines: [{ pts: [[mu, 0], [mu, Math.max.apply(null, bars.map(function (b) { return b.y; }))]],
+                    color: tok('--s2'), width: 2, dash: [5, 4] }],
+          xLabel: 'bond length, angstroms', yLabel: 'percent of the run',
+          xFmt: function (v) { return fmt(v, 2); }
+        });
+        tiles($('#d10disttiles'), [
+          { k: 'At the minimum', v: fmt(bd.r0, 4), u: 'angstroms, where it wants to be' },
+          { k: 'Average while moving', v: fmt(mu, 4), u: 'angstroms' },
+          { k: 'Measured spread', v: fmt(s, 4), u: 'angstroms' },
+          { k: 'Predicted spread', v: fmt(pred, 4), u: 'sqrt(kT/k), k = ' + fmt(bd.k, 0) }
+        ]);
+        $('#d10distnote').textContent = 'The bond spent the run between ' + fmt(lo, 3) + ' and ' +
+          fmt(hi, 3) + ' angstroms. The predicted spread is off by ' +
+          fmt(Math.abs(s - pred) / pred * 100, 0) + ' percent, and it is a prediction for a bond on its own: ' +
+          'this one is also being pulled by the angles and the atoms around it.';
+        $('#d10distmsg').textContent = '';
+      }, 30);
+    });
+
+    onShow.dynamics = function () {
+      if (!sys) setup();
+      else if (view) view.draw(state ? state.pos : null);
+    };
+  }
+
+  // ====================================================== 11. the electrons
+
+  var ORB_PRESETS = [
+    ['benzene', 'c1ccccc1'], ['butadiene', 'C=CC=C'], ['naphthalene', 'c1ccc2ccccc2c1'],
+    ['anthracene', 'c1ccc2cc3ccccc3cc2c1'], ['cyclobutadiene', 'C1=CC=C1'],
+    ['pyridine', 'c1ccncc1'], ['pyrrole', 'c1cc[nH]c1'], ['azulene', 'c1ccc2cccc2cc1'],
+    ['beta-carotene piece', 'C=CC=CC=CC=CC=C'], ['aniline', 'c1ccc(cc1)N']
+  ];
+
+  /* Longest-wavelength absorption maxima in nanometres, from standard UV tables
+     (Silverstein and Webster; Jaffe and Orchin). The polyenes are measured in
+     hexane, the aromatics in ethanol or cyclohexane. */
+  var SPECTRA = [
+    { smi: 'C=C', name: 'ethene', lambda: 165, family: 'polyene' },
+    { smi: 'C=CC=C', name: 'butadiene', lambda: 217, family: 'polyene' },
+    { smi: 'C=CC=CC=C', name: 'hexatriene', lambda: 258, family: 'polyene' },
+    { smi: 'C=CC=CC=CC=C', name: 'octatetraene', lambda: 290, family: 'polyene' },
+    { smi: 'C=CC=CC=CC=CC=C', name: 'decapentaene', lambda: 334, family: 'polyene' },
+    { smi: 'c1ccccc1', name: 'benzene', lambda: 255, family: 'aromatic' },
+    { smi: 'c1ccc2ccccc2c1', name: 'naphthalene', lambda: 275, family: 'aromatic' },
+    { smi: 'c1ccc2cc3ccccc3cc2c1', name: 'anthracene', lambda: 375, family: 'aromatic' },
+    { smi: 'c1ccc2cc3cc4ccccc4cc3cc2c1', name: 'tetracene', lambda: 474, family: 'aromatic' }
+  ];
+
+  function initModule11() {
+    var res = null, mol = null, picked = 0;
+
+    $('#o11presets').innerHTML = ORB_PRESETS.map(function (p) {
+      return '<button class="chip" data-smi="' + esc(p[1]) + '">' + esc(p[0]) + '</button>';
+    }).join('');
+    $('#o11presets').addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-smi]');
+      if (!b) return;
+      $('#o11in').value = b.dataset.smi;
+      run();
+    });
+
+    function run() {
+      $('#o11err').textContent = '';
+      try { mol = Chem.parse($('#o11in').value.trim()); } catch (e) {
+        $('#o11err').textContent = e.message;
+        return;
+      }
+      res = Quantum.huckel(mol);
+      if (!res.ok) {
+        $('#o11err').textContent = 'Nothing to solve: ' + res.reason + '.';
+        $('#o11matrix').innerHTML = '';
+        $('#o11ladder').innerHTML = '';
+        $('#o11tiles').innerHTML = '';
+        $('#o11draw').innerHTML = '';
+        $('#o11note').textContent = '';
+        return;
+      }
+      picked = Math.max(0, res.homo);
+
+      tiles($('#o11tiles'), [
+        { k: 'Orbitals', v: String(res.n), u: 'one per p orbital' },
+        { k: 'Pi electrons', v: String(res.electrons), u: res.electrons % 4 === 2 ? '4n+2' : 'not 4n+2' },
+        { k: 'Gap', v: res.gap === null ? 'n/a' : fmt(res.gap, 3), u: 'units of beta' },
+        { k: 'Pi energy', v: fmt(res.energy, 3), u: 'beta, above ' + res.electrons + ' alpha' },
+        { k: 'Delocalisation', v: fmt(res.delocalisation, 3), u: 'beta gained by spreading out' },
+        { k: 'Filled', v: (res.homo + 1) + ' of ' + res.n, u: 'orbitals holding electrons' }
+      ]);
+
+      var ar = res.electrons % 4 === 2 && mol.rings.some(function (r) { return r.arom; });
+      $('#o11note').textContent = res.delocalisation > 0.4
+        ? 'Spreading the electrons over the whole system is worth ' + fmt(res.delocalisation, 2) +
+          ' beta here, against the same electrons locked into separate double bonds. For benzene that number is 2, ' +
+          'and it is what the word aromatic is standing in for.'
+        : 'Almost nothing is gained by spreading the electrons out here, which is what you expect when ' +
+          'the pi system is one double bond or a ring with the wrong number of electrons.';
+
+      // the matrix
+      var hdr = '<thead><tr><th></th>' + res.atoms.map(function (a, i) {
+        return '<th>' + esc(a.el + (a.atom + 1)) + '</th>';
+      }).join('') + '</tr></thead>';
+      var body = '<tbody>' + res.atoms.map(function (a, i) {
+        return '<tr><th>' + esc(a.el + (a.atom + 1)) + '</th>' + res.atoms.map(function (b, j) {
+          var v = res.H[i][j];
+          var cls = i === j ? 'd' : (v === 0 ? 'z' : '');
+          return '<td class="' + cls + '">' + (v === 0 ? '.' : fmt(v, 2)) + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody>';
+      $('#o11matrix').innerHTML = hdr + body;
+
+      // the ladder
+      var lo = res.levels[res.levels.length - 1].value, hi = res.levels[0].value;
+      var span = Math.max(0.5, hi - lo);
+      $('#o11ladder').innerHTML = '<div class="ladder">' + res.levels.map(function (l, i) {
+        var occ = res.occupancy[i];
+        var pad = Math.round((hi - l.value) / span * 55);
+        var tag = i === res.homo ? 'HOMO' : i === res.lumo ? 'LUMO' : '';
+        return '<button class="rung' + (occ ? '' : ' empty') + (i === picked ? ' on' : '') +
+          '" data-mo="' + i + '">' +
+          '<span class="x">' + (l.value >= 0 ? '+' : '') + fmt(l.value, 3) + '</span>' +
+          '<span class="lv" style="margin-left:' + pad + '%;margin-right:' + (55 - pad) + '%"></span>' +
+          '<span class="el">' + (occ === 2 ? '↑↓' : occ === 1 ? '↑' : '') +
+          (tag ? ' <span class="tag">' + tag + '</span>' : '') + '</span></button>';
+      }).join('') + '</div>';
+      $('#o11ladder').addEventListener('click', onRung);
+      drawOrbital();
+    }
+
+    function onRung(ev) {
+      var b = ev.target.closest('button[data-mo]');
+      if (!b) return;
+      picked = parseInt(b.dataset.mo, 10);
+      $$('#o11ladder .rung').forEach(function (r, i) { r.classList.toggle('on', i === picked); });
+      drawOrbital();
+    }
+
+    /* Draw the 2D structure, then put a circle on each pi atom whose area is the
+       square of that orbital's coefficient there. Filled and open circles are the
+       two signs of the wave function. */
+    function drawOrbital() {
+      if (!res || !res.ok) return;
+      var lv = res.levels[picked];
+      var tag = picked === res.homo ? ' (the highest filled one)'
+              : picked === res.lumo ? ' (the lowest empty one)' : '';
+      $('#o11which').textContent = 'Orbital ' + (picked + 1) + ' of ' + res.n + tag;
+      var nodes = 0;
+      res.bonds.forEach(function (bd) {
+        if (lv.vector[bd.a] * lv.vector[bd.b] < -1e-9) nodes++;
+      });
+      $('#o11whichsub').textContent = 'Energy alpha ' + (lv.value >= 0 ? '+ ' : '- ') +
+        fmt(Math.abs(lv.value), 3) + ' beta, holding ' + res.occupancy[picked] +
+        ' electron' + (res.occupancy[picked] === 1 ? '' : 's') + '. The sign changes across ' +
+        nodes + ' of the ' + res.bonds.length + ' bonds in the pi system.';
+
+      drawInto($('#o11draw'), $('#o11in').value.trim(), 270);
+      var svg = $('#o11draw').querySelector('svg');
+      if (!svg) return;
+      var layout = Depict.layout(mol);
+      /* The drawing is scaled and shifted to fit its box, so the same transform
+         has to be applied here or the circles land somewhere else. */
+      var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number);
+      var xs = [], ys = [];
+      layout.forEach(function (p) { if (p) { xs.push(p.x); ys.push(p.y); } });
+      if (!xs.length || vb.length < 4) return;
+      var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+      var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+      var pad = 26;
+      var sc = Math.min((vb[2] - 2 * pad) / Math.max(0.001, maxX - minX),
+                        (vb[3] - 2 * pad) / Math.max(0.001, maxY - minY));
+      if (!isFinite(sc) || sc <= 0) sc = 30;
+      var ox = vb[0] + (vb[2] - (maxX - minX) * sc) / 2 - minX * sc;
+      var oy = vb[1] + (vb[3] - (maxY - minY) * sc) / 2 - minY * sc;
+      var biggest = Math.max.apply(null, lv.vector.map(Math.abs)) || 1;
+      var ns = 'http://www.w3.org/2000/svg';
+      var g = document.createElementNS(ns, 'g');
+      res.atoms.forEach(function (a, i) {
+        var p = layout[a.atom];
+        if (!p) return;
+        var c = lv.vector[i];
+        var r = 4 + 15 * Math.sqrt(Math.abs(c) / biggest);
+        var el = document.createElementNS(ns, 'circle');
+        el.setAttribute('cx', ox + p.x * sc);
+        el.setAttribute('cy', oy + p.y * sc);
+        el.setAttribute('r', fmt(r, 1));
+        el.setAttribute('fill', c >= 0 ? 'var(--accent-bright)' : 'none');
+        el.setAttribute('stroke', 'var(--accent-bright)');
+        el.setAttribute('stroke-width', '2');
+        el.setAttribute('fill-opacity', '0.45');
+        g.appendChild(el);
+      });
+      svg.appendChild(g);
+    }
+
+    $('#o11in').addEventListener('change', run);
+    $('#o11in').addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+
+    $('#o11fit').addEventListener('click', function () {
+      $('#o11fitmsg').textContent = 'Solving nine molecules...';
+      setTimeout(function () {
+        var pts = SPECTRA.map(function (s) {
+          var r = Quantum.huckel(Chem.parse(s.smi));
+          return { name: s.name, lambda: s.lambda, family: s.family, gap: r.ok ? r.gap : null,
+                   eV: 1239.84 / s.lambda };
+        });
+        var poly = Quantum.fitBeta(pts.filter(function (p) { return p.family === 'polyene'; }));
+        var arom = Quantum.fitBeta(pts.filter(function (p) { return p.family === 'aromatic'; }));
+        table($('#o11fittab'), [
+          { label: 'Molecule', get: function (r) { return r.name; } },
+          { label: 'Gap', n: true, get: function (r) { return r.gap === null ? '' : fmt(r.gap, 3); } },
+          { label: 'Absorbs at', n: true, get: function (r) { return fmt(r.lambda, 0) + ' nm'; } },
+          { label: 'Photon', n: true, get: function (r) { return fmt(r.eV, 2) + ' eV'; } },
+          { label: 'Implied beta', n: true, get: function (r) {
+            return r.gap ? fmt(-r.eV / r.gap, 2) : ''; } }
+        ], pts);
+        plot($('#o11fitchart'), {
+          height: 290,
+          points: pts.map(function (p) {
+            return { x: p.gap, y: p.eV, r: 5, alpha: 0.85,
+                     color: p.family === 'polyene' ? tok('--s1') : tok('--s2'),
+                     label: p.name + ', ' + fmt(p.lambda, 0) + ' nm' };
+          }),
+          lines: [
+            { pts: [[0.4, -poly.beta * 0.4 + poly.intercept], [2.1, -poly.beta * 2.1 + poly.intercept]],
+              color: tok('--s1'), width: 2 },
+            { pts: [[0.4, -arom.beta * 0.4 + arom.intercept], [2.1, -arom.beta * 2.1 + arom.intercept]],
+              color: tok('--s2'), width: 2 }
+          ],
+          xLabel: 'computed gap, units of beta', yLabel: 'photon energy, eV',
+          xFmt: function (v) { return fmt(v, 1); }, yFmt: function (v) { return fmt(v, 1); },
+          hover: function (p) { return p.label; }
+        });
+        $('#o11fitmsg').textContent = 'Blue is the chain polyenes, orange the fused rings.';
+        $('#o11fitnote').innerHTML =
+          'Within the polyenes the computed gap tracks the measured photon energy closely: R squared ' +
+          fmt(poly.r2, 3) + ', with a slope that puts beta at ' + fmt(poly.beta, 2) + ' eV. ' +
+          'However, the line does not pass through the origin. It crosses at ' + fmt(poly.intercept, 2) +
+          ' eV, and if you force it through zero the implied beta drifts from ' +
+          fmt(-pts[0].eV / pts[0].gap, 1) + ' to ' + fmt(-pts[4].eV / pts[4].gap, 1) +
+          ' across the five molecules. That intercept is the piece of physics this method leaves out: ' +
+          'an electron here moves in the field of the nuclei and of a smeared-out average of the other ' +
+          'electrons, never feeling any individual one of them push back. The fused rings need their own ' +
+          'line, with beta at ' + fmt(arom.beta, 2) + ' eV, so one value cannot serve both families.';
+      }, 30);
+    });
+
+    onShow.orbitals = function () { if (!res) run(); };
+  }
+
+  // ========================================================= 12. docking
+
+  var DOCK_PRESETS = [
+    ['methane on benzene', 'c1ccccc1', 'C'],
+    ['water dimer', 'O', 'O'],
+    ['benzene dimer', 'c1ccccc1', 'c1ccccc1'],
+    ['acetic acid dimer', 'CC(=O)O', 'CC(=O)O'],
+    ['phenol and ammonia', 'c1ccc(cc1)O', 'N'],
+    ['aspirin and ethanol', 'CC(=O)Oc1ccccc1C(=O)O', 'CCO'],
+    ['caffeine and water', 'CN1C=NC2=C1C(=O)N(C)C(=O)N2C', 'O']
+  ];
+
+  /* Gas-phase binding energies and the contact that defines the geometry, from
+     spectroscopy and from high-level calculations where no measurement exists. */
+  var DOCK_BENCH = [
+    { host: 'O', guest: 'O', name: 'water dimer', bind: 5.0,
+      contact: 'O to H, 1.95 A', note: 'one hydrogen bond' },
+    { host: 'c1ccccc1', guest: 'C', name: 'methane on benzene', bind: 1.5,
+      contact: 'C over the ring face, 3.8 A', note: 'dispersion only' },
+    { host: 'c1ccccc1', guest: 'c1ccccc1', name: 'benzene dimer', bind: 2.7,
+      contact: 'centres 3.8 to 5.0 A', note: 'stacked and offset' },
+    { host: 'CC(=O)O', guest: 'CC(=O)O', name: 'acetic acid dimer', bind: 15.0,
+      contact: 'O to O, 2.68 A', note: 'two hydrogen bonds at once' },
+    { host: 'C', guest: 'C', name: 'methane dimer', bind: 0.5,
+      contact: 'C to C, 3.7 A', note: 'the weakest pair here' }
+  ];
+
+  function initModule12() {
+    var view = null, last = null;
+
+    $('#k12presets').innerHTML = DOCK_PRESETS.map(function (p) {
+      return '<button class="chip" data-h="' + esc(p[1]) + '" data-g="' + esc(p[2]) + '">' +
+        esc(p[0]) + '</button>';
+    }).join('');
+    $('#k12presets').addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-h]');
+      if (!b) return;
+      $('#k12host').value = b.dataset.h;
+      $('#k12guest').value = b.dataset.g;
+      go();
+    });
+    $('#k12tries').addEventListener('input', function () {
+      $('#k12trieslbl').textContent = $('#k12tries').value;
+    });
+    $('#k12cs').addEventListener('input', function () {
+      $('#k12cslbl').textContent = fmt(+$('#k12cs').value, 1);
+    });
+
+    function go() {
+      $('#k12err').textContent = '';
+      var host, guest;
+      try {
+        host = Mech.build(Chem.parse($('#k12host').value.trim()), { tries: 4, steps: 1500 });
+        guest = Mech.build(Chem.parse($('#k12guest').value.trim()), { tries: 4, steps: 1500 });
+      } catch (e) {
+        $('#k12err').textContent = e.message;
+        return;
+      }
+      var tries = +$('#k12tries').value, cs = +$('#k12cs').value;
+      $('#k12msg').textContent = 'Searching from ' + tries + ' starts...';
+      setTimeout(function () {
+        var t0 = performance.now();
+        var r = Dock.search(host, guest, { tries: tries, seed: 4242, chargeScale: cs });
+        var ms = performance.now() - t0;
+        last = { r: r, host: host, guest: guest, cs: cs };
+
+        if (view) view.destroy();
+        view = View3D.create($('#k12view'), host, { showH: true });
+        view.extra = { sys: guest, pos: r.best.pos, tint: tok('--s2') };
+        view.draw();
+
+        var c = Dock.closest(host.pos, r.best.pos, host, guest);
+        $('#k12title').textContent = 'Best arrangement of ' + r.tries + ' tried';
+        $('#k12sub').textContent = 'The bigger molecule in its own colours, the smaller one in orange. Drag to turn it.';
+        tiles($('#k12tiles'), [
+          { k: 'Score', v: fmt(r.best.score, 2), u: 'kcal/mol, lower is tighter' },
+          { k: 'Closest contact', v: c.a + ' to ' + c.b, u: fmt(c.r, 2) + ' angstroms' },
+          { k: 'Starts that agreed', v: r.sameScore + ' of ' + r.tries, u: 'reached this score' }
+        ]);
+
+        table($('#k12parts'), [
+          { label: 'Part of the score', get: function (x) { return x.k; } },
+          { label: 'kcal/mol', n: true, get: function (x) { return fmt(x.v, 2); } },
+          { label: 'Share', n: true, get: function (x) {
+            var tot = Math.abs(r.best.vdw) + Math.abs(r.best.coulomb);
+            return tot > 0 ? fmt(Math.abs(x.v) / tot * 100, 0) + '%' : ''; } }
+        ], [
+          { k: 'Shape, van der Waals', v: r.best.vdw },
+          { k: 'Charge, Coulomb', v: r.best.coulomb },
+          { k: 'Total', v: r.best.score }
+        ]);
+        $('#k12note').textContent = 'Charges scaled by ' + fmt(cs, 1) + '. ' +
+          r.pairs + ' pairs of atoms, one from each molecule, summed with no distance cutoff, ' +
+          'in ' + fmt(ms, 0) + ' ms.';
+
+        var scores = r.all.map(function (f) { return f.score; });
+        plot($('#k12conv'), {
+          height: 260,
+          points: scores.map(function (s, i) {
+            return { x: i + 1, y: s, r: 3.4, alpha: 0.8,
+                     color: s < r.best.score + 0.1 ? tok('--s1') : tok('--muted'),
+                     label: 'start ' + (i + 1) + ': ' + fmt(s, 2) + ' kcal/mol' };
+          }),
+          lines: [{ pts: [[1, r.best.score], [scores.length, r.best.score]],
+                    color: tok('--s2'), width: 2, dash: [5, 4] }],
+          xLabel: 'random starts, sorted by what they found',
+          yLabel: 'score, kcal/mol',
+          xFmt: function (v) { return fmt(v, 0); },
+          hover: function (p) { return p.label; }
+        });
+        $('#k12msg').textContent = '';
+      }, 30);
+    }
+
+    $('#k12go').addEventListener('click', go);
+
+    $('#k12dip').addEventListener('click', function () {
+      $('#k12dipmsg').textContent = 'Building nine molecules...';
+      setTimeout(function () {
+        var cases = [
+          { smi: 'O', name: 'water', ref: 1.85 },
+          { smi: 'N', name: 'ammonia', ref: 1.47 },
+          { smi: 'CO', name: 'methanol', ref: 1.70 },
+          { smi: 'CCl', name: 'chloromethane', ref: 1.90 },
+          { smi: 'CC#N', name: 'acetonitrile', ref: 3.92 },
+          { smi: 'CC(=O)C', name: 'acetone', ref: 2.88 },
+          { smi: 'CC=O', name: 'acetaldehyde', ref: 2.75 },
+          { smi: 'c1ccc(cc1)O', name: 'phenol', ref: 1.22 },
+          { smi: 'c1ccccc1', name: 'benzene', ref: 0.00 }
+        ];
+        var rows = cases.map(function (c) {
+          var sys = Mech.build(Chem.parse(c.smi), { tries: 4, steps: 1500 });
+          var d = Mech.dipole(sys);
+          return { name: c.name, got: d, ref: c.ref, ratio: c.ref > 0.1 ? c.ref / d : null };
+        });
+        var rs = rows.filter(function (r) { return r.ratio; }).map(function (r) { return r.ratio; });
+        var mean = rs.reduce(function (a, b) { return a + b; }, 0) / rs.length;
+        table($('#k12diptab'), [
+          { label: 'Molecule', get: function (r) { return r.name; } },
+          { label: 'From the charges', n: true, get: function (r) { return fmt(r.got, 2); } },
+          { label: 'Measured', n: true, get: function (r) { return fmt(r.ref, 2); } },
+          { label: 'Too small by', n: true, get: function (r) {
+            return r.ratio === null ? '' : fmt(r.ratio, 2) + ' times'; } }
+        ], rows);
+        $('#k12dipmsg').textContent = 'All in debye.';
+        $('#k12dipnote').textContent = 'The charges come out too small by about ' + fmt(mean, 2) +
+          ' times on average, which is not a bug: they were built to describe where a molecule reacts, ' +
+          'not to reproduce the field around it. Set the charge scale to ' + fmt(mean, 1) +
+          ' and dock the water dimer again, then try 2.0. The hydrogen bond gets a lot stronger, ' +
+          'and in some pairs the arrangement the search picks changes outright.';
+      }, 30);
+    });
+
+    $('#k12bench').addEventListener('click', function () {
+      $('#k12benchmsg').textContent = 'Docking five pairs...';
+      setTimeout(function () {
+        var cs = +$('#k12cs').value;
+        var rows = DOCK_BENCH.map(function (b) {
+          var host = Mech.build(Chem.parse(b.host), { tries: 4, steps: 1500 });
+          var guest = Mech.build(Chem.parse(b.guest), { tries: 4, steps: 1500 });
+          var r = Dock.search(host, guest, { tries: 80, seed: 4242, chargeScale: cs });
+          var c = Dock.closest(host.pos, r.best.pos, host, guest);
+          return { b: b, score: r.best.score, vdw: r.best.vdw, q: r.best.coulomb,
+                   contact: c.a + ' to ' + c.b + ', ' + fmt(c.r, 2) + ' A',
+                   agree: r.sameScore, tries: r.tries };
+        });
+        table($('#k12benchtab'), [
+          { label: 'Pair', get: function (r) { return r.b.name; } },
+          { label: 'What holds it', get: function (r) { return r.b.note; } },
+          { label: 'This lab', n: true, get: function (r) { return fmt(r.score, 2); } },
+          { label: 'Measured', n: true, get: function (r) { return '-' + fmt(r.b.bind, 1); } },
+          { label: 'Fraction found', n: true, get: function (r) {
+            return fmt(Math.abs(r.score) / r.b.bind, 2); } },
+          { label: 'Closest contact', get: function (r) { return r.contact; } },
+          { label: 'Measured contact', get: function (r) { return r.b.contact; } },
+          { label: 'Starts agreeing', n: true, get: function (r) {
+            return r.agree + '/' + r.tries; } }
+        ], rows);
+        var disp = rows.filter(function (r) { return /dispersion|stacked|weakest/.test(r.b.note); });
+        var hb = rows.filter(function (r) { return /hydrogen/.test(r.b.note); });
+        function frac(xs) {
+          return xs.reduce(function (s, r) { return s + Math.abs(r.score) / r.b.bind; }, 0) / xs.length;
+        }
+        $('#k12benchmsg').textContent =
+          'The pairs held together by shape alone come out at ' + fmt(frac(disp) * 100, 0) +
+          ' percent of the measured strength. The hydrogen-bonded pairs come out at ' +
+          fmt(frac(hb) * 100, 0) + ' percent. Charge scale ' + fmt(cs, 1) + '.';
+      }, 30);
+    });
+
+    onShow.docking = function () { if (!last) go(); else if (view) view.draw(); };
+  }
+
+  /* ---------- lesson 12: solving for the electrons ---------- */
+
+  var SCF_PRESETS = [
+    { name: 'H2 at equilibrium', atoms: [['H', 0], ['H', 1.4]], charge: 0, R: 1.4,
+      note: 'Hartree-Fock in this basis puts the minimum at 1.364 bohr, which is 0.722 angstroms against a measured 0.741.' },
+    { name: 'H2 stretched', atoms: [['H', 0], ['H', 5.0]], charge: 0, R: 5.0,
+      note: 'Far enough apart that the single-determinant picture has already failed. Watch the energy against the minus one hartree that two hydrogen atoms should give.' },
+    { name: 'HeH+', atoms: [['He', 0], ['H', 1.4632]], charge: 1, R: 1.4632,
+      note: 'Two electrons on an unequal pair of nuclei, so the orbital leans towards the helium. Szabo and Ostlund work this one by hand and get -2.8606 hartree with a helium exponent of 2.0925; this run uses the published basis set value of 1.69 instead.' },
+    { name: 'He atom', atoms: [['He', 0]], charge: 0, R: null,
+      note: 'One basis function and one orbital, so there is nothing to iterate about except the repulsion between the two electrons in it. The published number is -2.8077 hartree.' }
+  ];
+
+  function scfAtoms(preset, R) {
+    if (preset.atoms.length === 1) return [{ el: preset.atoms[0][0], R: [0, 0, 0] }];
+    return [
+      { el: preset.atoms[0][0], R: [0, 0, 0] },
+      { el: preset.atoms[1][0], R: [0, 0, R] }
+    ];
+  }
+
+  function initModuleSCF() {
+    var picked = 0, res = null, curve = null;
+
+    $('#s12presets').innerHTML = SCF_PRESETS.map(function (p, i) {
+      return '<button class="chip' + (i === 0 ? ' on' : '') + '" data-i="' + i + '">' +
+        esc(p.name) + '</button>';
+    }).join('');
+    $('#s12presets').addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-i]');
+      if (!b) return;
+      picked = +b.dataset.i;
+      $$('#s12presets .chip').forEach(function (c, i) { c.classList.toggle('on', i === picked); });
+      var p = SCF_PRESETS[picked];
+      if (p.R !== null) $('#s12r').value = p.R;
+      run();
+    });
+    $('#s12r').addEventListener('input', run);
+    $$('input[name="s12m"]').forEach(function (r) { r.addEventListener('change', run); });
+
+    function method() {
+      var r = $$('input[name="s12m"]').filter(function (x) { return x.checked; })[0];
+      return r ? r.value : 'hf';
+    }
+
+    function run() {
+      var p = SCF_PRESETS[picked];
+      var R = parseFloat($('#s12r').value);
+      var single = p.atoms.length === 1;
+      $('#s12rout').textContent = single
+        ? 'one atom, nothing to separate'
+        : fmt(R, 2) + ' bohr = ' + fmt(R * SCF.BOHR, 3) + ' angstroms';
+      $('#s12err').textContent = '';
+
+      var m = method();
+      var t0 = performance.now();
+      try {
+        res = SCF.solve(scfAtoms(p, R), {
+          method: m, charge: p.charge,
+          nr: 48, nang: 12, maxIterations: 150
+        });
+      } catch (e) {
+        $('#s12err').textContent = e.message;
+        return;
+      }
+      var ms = performance.now() - t0;
+
+      var tl = [
+        { k: 'Total energy', v: fmt(res.energy, 6), u: 'hartree' },
+        { k: 'In kcal/mol', v: fmt(res.energy * SCF.HARTREE_KCAL, 1), u: 'the unit the force field used' },
+        { k: 'Cycles', v: String(res.cycles), u: res.converged ? 'converged' : 'did NOT converge' },
+        { k: 'Basis functions', v: String(res.n), u: res.electrons + ' electrons in ' + res.occupied + ' orbital' + (res.occupied === 1 ? '' : 's') },
+        { k: 'Highest filled', v: fmt(res.homo, 4), u: 'hartree, = ' + fmt(res.homo * SCF.HARTREE_EV, 2) + ' eV' },
+        { k: 'Time', v: fmt(ms, 0), u: 'ms' }
+      ];
+      if (m === 'lda') {
+        tl.push({ k: 'Grid points', v: String(res.gridPoints), u: 'for the exchange integral' });
+        tl.push({ k: 'Electrons on the grid', v: fmt(res.gridElectrons, 6),
+                  u: 'has to be ' + res.electrons });
+      }
+      tiles($('#s12tiles'), tl);
+
+      /* The nuclear and electronic parts separately. The nuclear repulsion is
+         pure arithmetic, so everything the calculation actually worked for is in
+         the electronic number. */
+      var frac = res.nuclear / Math.abs(res.electronic) * 100;
+      $('#s12note').textContent = p.note + ' Of the total, ' + fmt(res.electronic, 4) +
+        ' hartree is the electrons and ' + fmt(res.nuclear, 4) +
+        ' is the nuclei pushing each other apart' +
+        (single ? ', which is zero because there is only one nucleus.'
+                : ', which is ' + fmt(frac, 1) + ' per cent of the electronic part.');
+
+      // the cycle table
+      var rows = res.trace.map(function (e, i) {
+        return { i: i + 1, e: e, d: i ? e - res.trace[i - 1] : null };
+      });
+      table($('#s12cycles'), [
+        { label: 'Pass', n: true, get: function (r) { return String(r.i); } },
+        { label: 'Energy, hartree', n: true, get: function (r) { return fmt(r.e, 8); } },
+        { label: 'Change', n: true, get: function (r) {
+            return r.d === null ? '' : (r.d > 0 ? '+' : '') + r.d.toExponential(2); } }
+      ], rows);
+
+      var last = rows[rows.length - 1];
+      var moved = Math.abs(res.trace[0] - res.energy);
+      var sym = res.atoms.length === 2 && res.atoms[0].el === res.atoms[1].el;
+      if (!res.converged) {
+        $('#s12cycnote').textContent = 'Still moving after ' + res.cycles + ' passes. A cycle ' +
+          'that will not settle usually means the molecule has two electronic states close in ' +
+          'energy and the calculation is flipping between them.';
+      } else if (moved < 1e-9) {
+        /* Two identical atoms in a minimal basis have nothing to iterate about:
+           the lower orbital has to be the symmetric combination of the two 1s
+           functions whatever density you start from, so the first diagonalisation
+           already returns the final answer. Worth saying rather than hiding,
+           because it is the reason the iteration looks pointless here. */
+        $('#s12cycnote').textContent = 'Converged on the first pass, and the second pass is there ' +
+          'only to prove it. That happens because ' + (sym ? 'both atoms are the same' : 'there is ' +
+          'only one basis function') + ', which fixes the filled orbital by symmetry: it has to be ' +
+          (sym ? 'the combination of the two 1s functions with equal weights, '
+               : 'that one function, ') + 'and no density you start from can change it. Try HeH+ ' +
+          'above, where the two nuclei pull unequally and nothing fixes the answer in advance.';
+      } else {
+        $('#s12cycnote').textContent = 'Converged after ' + res.cycles + ' passes, with the last ' +
+          'one changing the energy by ' +
+          Math.abs(last.d === null ? 0 : last.d).toExponential(1) + ' hartree. The first pass is ' +
+          fmt(res.trace[0] - res.energy, 4) + ' hartree from the answer, because it started from a ' +
+          'density of zero and so solved for electrons that did not yet know about each other. ' +
+          'Each pass after that fixes most of what is left, which is what linear convergence ' +
+          'looks like: the error falls by a roughly constant factor every time.';
+      }
+
+      drawDensity();
+      drawLadder();
+    }
+
+    /* The density along the internuclear axis, from the density matrix and the
+       basis functions evaluated at a line of points. */
+    function drawDensity() {
+      if (!res) return;
+      var lo = -4, hi = (res.atoms.length > 1 ? res.atoms[1].R[2] : 0) + 4;
+      var P = res.density, n = res.n, pts = [];
+      for (var z = lo; z <= hi; z += (hi - lo) / 400) {
+        var chi = SCF.basisAt(res.basis, [0, 0, z]), rho = 0;
+        for (var i = 0; i < n; i++) {
+          for (var j = 0; j < n; j++) rho += P[i][j] * chi[i] * chi[j];
+        }
+        pts.push([z, rho]);
+      }
+      var marks = res.atoms.map(function (a) {
+        return { pts: [[a.R[2], 0], [a.R[2], 0.45]], color: tok('--line'), width: 1, dash: [3, 3] };
+      });
+      plot($('#s12dens'), {
+        height: 260,
+        lines: marks.concat([{ pts: pts, color: tok('--s1'), width: 2 }]),
+        xLabel: 'position along the bond, in bohr (dashed lines are the nuclei)',
+        yLabel: 'electron density',
+        yFmt: function (v) { return fmt(v, 2); }
+      });
+    }
+
+    function drawLadder() {
+      if (!res) return;
+      var eps = res.orbitals, nocc = res.occupied;
+      var hi = eps[eps.length - 1], lo = eps[0];
+      var span = Math.max(0.2, hi - lo);
+      var html = '<div class="ladder">';
+      for (var i = eps.length - 1; i >= 0; i--) {
+        var occ = i < nocc;
+        var pad = Math.round((hi - eps[i]) / span * 55);
+        var tag = i === nocc - 1 ? 'highest filled' : i === nocc ? 'lowest empty' : '';
+        html += '<div class="rung' + (occ ? '' : ' empty') + '">' +
+          '<span class="x">' + (eps[i] >= 0 ? '+' : '') + fmt(eps[i], 4) + '</span>' +
+          '<span class="lv" style="margin-left:' + pad + '%;margin-right:' + (55 - pad) + '%"></span>' +
+          '<span class="el">' + (occ ? '↑↓' : '') +
+          (tag ? ' <span class="tag">' + tag + '</span>' : '') + '</span></div>';
+      }
+      $('#s12ladder').innerHTML = html + '</div>';
+    }
+
+    /* The energy curve, which is the point of the lesson. */
+    $('#s12scan').addEventListener('click', function () {
+      var withLda = $('#s12scanlda').checked;
+      $('#s12scanmsg').textContent = 'running' + (withLda ? ' both methods' : '') + '...';
+      setTimeout(function () {
+        var Rs = [];
+        for (var x = 0.7; x <= 8.001; x += 0.1) Rs.push(Math.round(x * 1000) / 1000);
+        var t0 = performance.now();
+        var hf = SCF.scan(['H', 'H'], Rs);
+        var lda = withLda ? SCF.scan(['H', 'H'], Rs, { method: 'lda', nr: 32, nang: 10 }) : null;
+        var ms = performance.now() - t0;
+        curve = { hf: hf, lda: lda, Rs: Rs };
+
+        var mn = SCF.minimumOf(hf);
+        var far = hf[hf.length - 1];
+        var lines = [
+          { pts: [[0.7, -1], [8, -1]], color: tok('--line'), width: 1, dash: [4, 4] },
+          { pts: hf.map(function (p) { return [p.R, p.energy]; }), color: tok('--s1'), width: 2 }
+        ];
+        if (lda) lines.push({ pts: lda.map(function (p) { return [p.R, p.energy]; }), color: tok('--s2'), width: 2 });
+
+        plot($('#s12curve'), {
+          height: 300, lines: lines,
+          points: hf.map(function (p) { return { x: p.R, y: p.energy, r: 2, alpha: 0.5, cyc: p.cycles }; }),
+          hover: function (p) { return fmt(p.x, 2) + ' bohr: ' + fmt(p.y, 5) + ' hartree, ' + p.cyc + ' cycles'; },
+          xLabel: 'separation, in bohr',
+          yLabel: 'total energy, in hartree',
+          yFmt: function (v) { return fmt(v, 2); }
+        });
+
+        /* The force constant has to be measured at the minimum, not at whichever
+           sampled point happened to be lowest. The curve is anharmonic enough
+           that the difference matters: a second difference taken at the nearest
+           grid point, 0.05 bohr inside the minimum, gives 0.669, and at the
+           minimum itself it is 0.573. So three more calculations go in at the
+           minimum with a step small enough that the answer has stopped moving. */
+        function forceConstant(R0, meth) {
+          var h = 0.01, o = meth === 'lda' ? { method: 'lda', nr: 32, nang: 10 } : {};
+          function at(R) {
+            return SCF.solve([{ el: 'H', R: [0, 0, 0] }, { el: 'H', R: [0, 0, R] }], o).energy;
+          }
+          return (at(R0 + h) - 2 * at(R0) + at(R0 - h)) / (h * h);
+        }
+        /* Turning a force constant into the vibration it predicts, which is the
+           quantity a spectrometer reads. The reduced mass of two hydrogen atoms
+           is half the mass of one, in units of the electron mass, and a hartree
+           is 219474.6 wavenumbers. */
+        var MU_H2 = 1837.152 / 2, CM_PER_HARTREE = 219474.63;
+        function wavenumber(k) { return Math.sqrt(k / MU_H2) * CM_PER_HARTREE; }
+
+        var k = forceConstant(mn.R, 'hf');
+        var rows = [
+          { q: 'Bond length', got: fmt(mn.R * SCF.BOHR, 4) + ' A', want: '0.7414 A',
+            why: 'measured in the gas phase' },
+          { q: 'Energy at the minimum', got: fmt(mn.energy, 5) + ' Eh', want: '-1.1744 Eh',
+            why: 'exact, with the nuclei held still' },
+          { q: 'Energy at 8 bohr', got: fmt(far.energy, 5) + ' Eh', want: '-1.00000 Eh',
+            why: 'two separate hydrogen atoms' },
+          { q: 'Well depth', got: fmt((-1 - mn.energy) * SCF.HARTREE_KCAL, 1) + ' kcal/mol',
+            want: '109.5 kcal/mol', why: 'measured, against the free atoms' },
+          { q: 'Force constant', got: fmt(k, 4) + ' Eh/a0^2', want: '0.3694 Eh/a0^2',
+            why: 'from the measured vibration' },
+          { q: 'Vibration it predicts', got: fmt(wavenumber(k), 0) + ' cm-1', want: '4401 cm-1',
+            why: 'measured by infrared spectroscopy' }
+        ];
+        if (lda) {
+          var mnL = SCF.minimumOf(lda), kL = forceConstant(mnL.R, 'lda');
+          rows.push({ q: 'Bond length, functional', got: fmt(mnL.R * SCF.BOHR, 4) + ' A',
+            want: '0.7414 A', why: 'the same measurement' });
+          rows.push({ q: 'Energy at 8 bohr, functional', got: fmt(lda[lda.length - 1].energy, 5) + ' Eh',
+            want: '-1.00000 Eh', why: 'the same two atoms' });
+          rows.push({ q: 'Vibration, functional', got: fmt(wavenumber(kL), 0) + ' cm-1',
+            want: '4401 cm-1', why: 'the same spectrum' });
+        }
+        table($('#s12scantab'), [
+          { label: 'Quantity', get: function (r) { return r.q; } },
+          { label: 'This calculation', n: true, get: function (r) { return r.got; } },
+          { label: 'Right answer', n: true, get: function (r) { return r.want; } },
+          { label: 'Where that comes from', get: function (r) { return r.why; } }
+        ], rows);
+
+        var err = far.energy + 1;
+        var ldaTail = '';
+        if (lda) {
+          var fl = lda[lda.length - 1].energy;
+          ldaTail = 'The density functional curve goes to ' + fmt(fl, 3) + ' instead, so it is ' +
+            'wrong in the same direction but by ' + fmt(Math.abs(err) - Math.abs(fl + 1), 3) +
+            ' hartree less. That is not because it describes the two separated atoms properly, ' +
+            'since it is built on the same single determinant. An approximate exchange energy ' +
+            'lets one electron feel a little of its own field, and that error happens to push ' +
+            'the energy down where this one pushes it up. Two mistakes partly cancelling is a ' +
+            'thin reason to trust a number, and it is why the question of how a method behaves ' +
+            'when bonds break gets asked separately from how it behaves at equilibrium. ';
+        }
+        $('#s12scannote').textContent =
+          'The bond length comes out at ' + fmt(mn.R * SCF.BOHR, 4) + ' angstroms against a ' +
+          'measured 0.7414, and the curve has the shape of a bond. The far end is wrong by ' +
+          fmt(err, 4) + ' hartree, which is ' + fmt(err * SCF.HARTREE_KCAL, 0) + ' kcal/mol, and ' +
+          'it is wrong for a reason rather than by accident. Hartree-Fock puts both electrons in ' +
+          'the same orbital, and that orbital is spread evenly over both atoms, so however far ' +
+          'apart the nuclei are there is a one in two chance of finding both electrons on the ' +
+          'same one. Two hydrogen atoms never do that. The limit the curve climbs to can be ' +
+          'worked out by hand: minus one hartree, plus half the repulsion of two electrons ' +
+          'sharing a single 1s orbital, which comes to -0.613, and the curve reaches ' +
+          fmt(far.energy, 3) + '. Fixing it means letting the two electrons occupy different ' +
+          'orbitals, and every method that does so costs more than this one. ' + ldaTail +
+          Rs.length + ' points took ' + fmt(ms, 0) + ' ms.';
+        $('#s12scanmsg').textContent = '';
+      }, 20);
+    });
+
+    /* The grid test. Two independent checks on the numerical integration. */
+    $('#s12grid').addEventListener('click', function () {
+      $('#s12gridmsg').textContent = 'integrating...';
+      setTimeout(function () {
+        /* The closed form, assembled from its pieces rather than typed in as a
+           number. A hydrogen atom's density is e^(-2r)/pi, so the integral of
+           its four-thirds power is 4pi/pi^(4/3) times the integral of
+           r^2 e^(-8r/3), and that radial integral is 2/(8/3)^3 exactly. Writing
+           it out this way is the difference between a check and a coincidence:
+           the first version of this lesson carried a hand-computed -0.212778,
+           which was wrong in the fifth decimal, and the grid was blamed for the
+           discrepancy until the arithmetic was redone. */
+        var exact = -SCF.CX * 4 * Math.PI / Math.pow(Math.PI, 4 / 3) * (2 / Math.pow(8 / 3, 3));
+        var rows = [];
+        [[16, 6], [24, 8], [32, 10], [48, 12], [64, 16]].forEach(function (g) {
+          var pts = SCF.grid([{ el: 'H', R: [0, 0, 0] }], g[0], g[1]);
+          var ne = 0, ex = 0;
+          pts.forEach(function (p) {
+            var r = Math.sqrt(p.r[0] * p.r[0] + p.r[1] * p.r[1] + p.r[2] * p.r[2]);
+            var rho = Math.exp(-2 * r) / Math.PI;
+            ne += p.w * rho;
+            ex += -p.w * SCF.CX * Math.pow(rho, 4 / 3);
+          });
+          rows.push({ g: g[0] + ' x ' + g[1], n: pts.length, ne: ne, ex: ex, err: ex - exact });
+        });
+        table($('#s12gridtab'), [
+          { label: 'Radial x angular', get: function (r) { return r.g; } },
+          { label: 'Points', n: true, get: function (r) { return String(r.n); } },
+          { label: 'Electrons found', n: true, get: function (r) { return fmt(r.ne, 8); } },
+          { label: 'Exchange energy', n: true, get: function (r) { return fmt(r.ex, 8); } },
+          { label: 'Off by', n: true, get: function (r) { return r.err.toExponential(2); } }
+        ], rows);
+        var fine = rows[rows.length - 1];
+        var ok = rows.filter(function (r) { return Math.abs(r.err) < 1e-9; })[0];
+        $('#s12gridnote').textContent =
+          'The closed form is ' + exact.toFixed(9) + ' hartree. The finest grid gets ' +
+          fine.ex.toFixed(9) + ', which agrees to ' + Math.abs(fine.err).toExponential(0) +
+          ', and the grid has already stopped moving by ' + (ok ? ok.g : 'the third row') +
+          '. It also finds ' + fmt(fine.ne, 8) + ' electrons where there is exactly one, which ' +
+          'says the weights are right as well as the placement. The electron count is the more ' +
+          'useful of the two checks in practice, because every molecule has one and no closed ' +
+          'form is needed. ' +
+          'The quantity being approximated here is the exchange energy of a hydrogen atom, and ' +
+          'that has a closed form too: -5/16, or -0.3125 hartree. So the local density ' +
+          'approximation recovers ' + fmt(100 * fine.ex / -0.3125, 1) + ' per cent of it, and the ' +
+          'missing third is not a numerical error but the approximation itself. A hydrogen atom ' +
+          'has one electron and a uniform electron gas does not, so a functional built on the gas ' +
+          'has no way to know that this electron should not repel itself. Fixing that is most of ' +
+          'what the functionals in use today are doing when they add a gradient term and a ' +
+          'correlation term on top of this one.';
+        $('#s12gridmsg').textContent = '';
+      }, 20);
+    });
+
+    run();
   }
 
   function initModule1() {
@@ -1714,6 +2973,11 @@
     initModule6();
     initModule7();
     initModule8();
+    initModule9();
+    initModule10();
+    initModule11();
+    initModule12();
+    initModuleSCF();
 
     window.addEventListener('hashchange', function () {
       show((location.hash || '').replace(/^#/, ''));

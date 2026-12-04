@@ -33,23 +33,119 @@
     var pos = new Array(n).fill(null);
 
     var systems = ringSystems(mol);
-    systems.forEach(function (sys) { placeRingSystem(mol, sys, pos); });
-
-    // grow the chains outward from whatever is already on the page
     var comps = {};
     mol.componentOf.forEach(function (c, i) { (comps[c] = comps[c] || []).push(i); });
 
+    /* Only the first ring system goes at the origin. Every later one waits until a
+       chain reaches it and is then built around the atom where it attaches,
+       pointing away from the bond that got there. Drawing them all at the origin
+       put the two rings of diphenylamine exactly on top of each other. */
+    var waiting = systems.slice();
+    var held = new Array(n).fill(false);
+    waiting.forEach(function (grp) { groupAtoms(mol, grp).forEach(function (a) { held[a] = true; }); });
+
+    function release(grp) {
+      groupAtoms(mol, grp).forEach(function (a) { held[a] = false; });
+    }
+
+    if (waiting.length) {
+      var first = waiting.shift();
+      release(first);
+      placeRingSystem(mol, first, pos, null);
+    }
+
+    var guard = 0;
+    while (guard++ < 400) {
+      Object.keys(comps).forEach(function (c) {
+        if (comps[c].some(function (i) { return pos[i]; })) growChains(mol, comps[c], pos, held);
+      });
+
+      var hit = -1, anchor = null;
+      for (var s = 0; s < waiting.length; s++) {
+        anchor = anchorFor(mol, waiting[s], pos, held);
+        if (anchor) { hit = s; break; }
+      }
+      if (hit < 0) break;
+      var grp = waiting.splice(hit, 1)[0];
+      release(grp);
+      placeRingSystem(mol, grp, pos, anchor);
+    }
+
+    /* A component nothing has reached yet: a salt's counter-ion, or a second
+       fragment that starts with a ring of its own. */
     Object.keys(comps).forEach(function (c) {
       var atomsIn = comps[c];
-      if (!atomsIn.some(function (i) { return pos[i]; })) {
+      if (atomsIn.some(function (i) { return pos[i]; })) return;
+      var own = -1;
+      for (var s = 0; s < waiting.length; s++) {
+        if (groupAtoms(mol, waiting[s]).some(function (a) { return atomsIn.indexOf(a) >= 0; })) { own = s; break; }
+      }
+      if (own >= 0) {
+        var grp = waiting.splice(own, 1)[0];
+        release(grp);
+        placeRingSystem(mol, grp, pos, null);
+      } else {
         pos[atomsIn[0]] = { x: 0, y: 0 };
       }
-      growChains(mol, atomsIn, pos);
+      growChains(mol, atomsIn, pos, held);
     });
+
+    // and any ring system still untouched, which means a layout we cannot reason about
+    waiting.forEach(function (grp) {
+      release(grp);
+      placeRingSystem(mol, grp, pos, anchorFor(mol, grp, pos, held));
+      growChains(mol, groupAtoms(mol, grp), pos, held);
+    });
+    mol.componentOf.forEach(function (c, i) { if (!pos[i]) growChains(mol, comps[c], pos, held); });
 
     relax(mol, pos);
     separateComponents(mol, comps, pos);
     return pos;
+  }
+
+  function groupAtoms(mol, group) {
+    var out = [];
+    group.forEach(function (gi) {
+      mol.rings[gi].atoms.forEach(function (a) { if (out.indexOf(a) < 0) out.push(a); });
+    });
+    return out;
+  }
+
+  /* Where an undrawn ring system meets the part of the drawing that exists: the
+     ring atom to build around, and the already-placed atom it hangs off. */
+  function anchorFor(mol, group, pos, held) {
+    var mine = groupAtoms(mol, group), found = null;
+    mine.forEach(function (a) {
+      if (found || pos[a]) return;
+      mol.atoms[a].nbrs.forEach(function (nb) {
+        if (found || !pos[nb.atom] || mine.indexOf(nb.atom) >= 0) return;
+        found = { atom: a, from: nb.atom };
+      });
+    });
+    return found;
+  }
+
+  /* The direction with the most room around an atom: the middle of the widest gap
+     between the bonds already drawn from it. Averaging those bonds and turning
+     round is simpler but cancels to nothing on a carbon that already holds three
+     or four neighbours, which is exactly where a second ring has to go. */
+  function outward(mol, at, pos) {
+    var angs = [];
+    mol.atoms[at].nbrs.forEach(function (nb) {
+      if (!pos[nb.atom]) return;
+      var d = sub(pos[nb.atom], pos[at]);
+      if (len(d) < 1e-9) return;
+      angs.push(Math.atan2(d.y, d.x));
+    });
+    if (!angs.length) return { x: 1, y: 0 };
+    angs.sort(function (a, b) { return a - b; });
+    var best = angs[0] + Math.PI, widest = -1;
+    for (var i = 0; i < angs.length; i++) {
+      var next = (i + 1 < angs.length) ? angs[i + 1] : angs[0] + 2 * Math.PI;
+      var gap = next - angs[i];
+      if (gap > widest) { widest = gap; best = angs[i] + gap / 2; }
+    }
+    return { x: Math.cos(best), y: Math.sin(best) };
   }
 
   /* Rings that share atoms belong to one rigid system and must be placed together. */
@@ -74,15 +170,35 @@
     return out;
   }
 
-  function placeRingSystem(mol, group, pos) {
+  function placeRingSystem(mol, group, pos, anchor) {
     var rings = group.map(function (gi) { return mol.rings[gi]; });
     rings.sort(function (a, b) { return b.size - a.size; });
 
-    var placed = [];
-    polygon(rings[0], pos, { x: 0, y: 0 }, -Math.PI / 2);
-    placed.push(rings[0]);
+    var head = rings[0];
+    if (anchor) {
+      /* Build around the attachment atom: it sits one bond from what is already
+         drawn, and the ring's centre carries on in the same direction, which is
+         what a phenyl group hanging off a chain looks like on paper. */
+      head = rings.filter(function (r) { return r.atoms.indexOf(anchor.atom) >= 0; })[0] || rings[0];
+      var d = outward(mol, anchor.from, pos);
+      var A = add(pos[anchor.from], mul(d, BOND));
+      pos[anchor.atom] = A;
+      var k = head.size, rr = BOND / (2 * Math.sin(Math.PI / k));
+      var centre = add(A, mul(d, rr));
+      var angA = Math.atan2(A.y - centre.y, A.x - centre.x);
+      var idxA = head.atoms.indexOf(anchor.atom);
+      for (var s = 1; s < k; s++) {
+        var ai = head.atoms[(idxA + s) % k];
+        if (pos[ai]) continue;
+        var ang = angA + 2 * Math.PI * s / k;
+        pos[ai] = { x: centre.x + rr * Math.cos(ang), y: centre.y + rr * Math.sin(ang) };
+      }
+    } else {
+      polygon(head, pos, { x: 0, y: 0 }, -Math.PI / 2);
+    }
 
-    var pending = rings.slice(1), guard = 0;
+    var placed = [head];
+    var pending = rings.filter(function (r) { return r !== head; }), guard = 0;
     while (pending.length && guard++ < 200) {
       var progress = false;
       for (var i = 0; i < pending.length; i++) {
@@ -169,8 +285,11 @@
     return true;
   }
 
-  /* Breadth-first walk placing each new atom 120 degrees off the bond it came in on. */
-  function growChains(mol, atomList, pos) {
+  /* Breadth-first walk placing each new atom 120 degrees off the bond it came in
+     on. Atoms in `held` belong to a ring system that has not been drawn yet, so
+     the walk stops at them: placing them one at a time would wreck the ring. */
+  function growChains(mol, atomList, pos, held) {
+    held = held || [];
     var queue = atomList.filter(function (i) { return pos[i]; });
     if (!queue.length) return;
     var flip = {};
@@ -184,7 +303,7 @@
         if (pos[nb.atom]) placedDirs.push(norm(sub(pos[nb.atom], pv)));
       });
 
-      var todo = mol.atoms[v].nbrs.filter(function (nb) { return !pos[nb.atom]; });
+      var todo = mol.atoms[v].nbrs.filter(function (nb) { return !pos[nb.atom] && !held[nb.atom]; });
       if (!todo.length) continue;
 
       // reference direction: away from everything already attached

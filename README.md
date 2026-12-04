@@ -11,7 +11,8 @@ on real measured data, and then go looking for the compounds the model gets wron
 ## The eight modules
 
 1. **Molecules as text.** SMILES syntax, with the structure redrawn as you type and
-   six exercises that check themselves.
+   six exercises that check themselves. There is also a structure editor, so a student
+   who has never seen SMILES can draw a molecule and watch the string write itself.
 2. **Numbers from a structure.** Molecular weight, polar surface area, hydrogen-bond
    counts, rotatable bonds, ring counts, and Lipinski's rule of five.
 3. **Look at the data first.** All 1,128 compounds, a scatter plot against any
@@ -57,6 +58,34 @@ columns that ship inside the ESOL file, computed by reference software. Across a
 | H-bond donors | 1123 / 1128 | five thiols, since we count N and O only |
 | Parsed without error | 1128 / 1128 | none |
 
+## Drawing instead of typing
+
+Module 1 carries a small structure editor. Atoms, bonds, charges, an eraser and ring
+templates, with a click on empty space for a free ring, on an atom to hang a ring off
+it, and on a bond to fuse a ring across it. Whatever is on the canvas is turned back
+into SMILES on every edit and written into the text box, so the picture, the formula
+and the descriptor tiles all follow the drawing. Drawing a carbon with five bonds is
+allowed and reported rather than blocked, since arguing about why it cannot exist is
+worth more than a disabled button.
+
+The editor writes aromatic rings in lowercase the way a chemist does, which means it
+has to work out which rings are aromatic. Here it goes slightly further than
+`chem.js`: a double bond shared with a neighbouring ring still counts towards the six
+pi electrons, so a drawn naphthalene comes out as `c1cccc2c1cccc2` rather than as a
+Kekule string. Checked by taking all 1,128 ESOL compounds and the twelve preset
+molecules through the editor's own representation and back out again:
+
+| | |
+|---|---|
+| Same compound after the round trip | 1,132 / 1,140 |
+| Rings with no Kekule form, so not drawable | 4 |
+| Polar surface area off by 0.5 to 6.5 units | 4 |
+
+The eight exceptions are aromatic N-oxides, sulfur heterocycles that carry two oxygens
+on the ring sulfur, and three ESOL entries whose aromatic rings are written in a way
+no Kekule structure fits. Typing any of them still works, because typed strings never
+go through the editor.
+
 ## What the models actually score
 
 These are the numbers the lab reproduces, not targets.
@@ -81,6 +110,7 @@ flat molecules that hydrogen-bond into crystals the descriptors cannot see.
 | `index.html` | the page, the styles, and the text of all eight modules |
 | `chem.js` | SMILES parser, rings, aromaticity, descriptors |
 | `depict.js` | 2D coordinates and the structure drawing |
+| `sketch.js` | the structure editor, and the SMILES writer behind it |
 | `ml.js` | ridge regression, logistic regression, cross-validation, metrics |
 | `app.js` | the modules, the charts and the interface |
 | `data/` | the two datasets as CSV |

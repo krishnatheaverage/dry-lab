@@ -412,6 +412,7 @@
 
   function initModule1() {
     var input = $('#s1in'), errBox = $('#s1err');
+    var sketch = null, loadMsg = $('#s1loadmsg');
 
     $('#s1presets').innerHTML = PRESETS.map(function (p) {
       return '<button class="chip" data-smi="' + esc(p[1]) + '">' + esc(p[0]) + '</button>';
@@ -421,11 +422,43 @@
       if (!b) return;
       input.value = b.dataset.smi;
       render();
+      toCanvas(true);
     });
+
+    /* Copy whatever is in the text box onto the canvas. Rings written in lowercase
+       have to be given their single and double bonds back before they can be drawn,
+       and a handful of odd structures have no such form at all. */
+    function toCanvas(quiet) {
+      if (!sketch) return;
+      var smi = input.value.trim();
+      if (!smi) { loadMsg.textContent = ''; return; }
+      var ok = sketch.loadSmiles(smi);
+      if (ok) loadMsg.textContent = '';
+      else if (!quiet) loadMsg.textContent = 'That one cannot be drawn here. It still works as text.';
+      else loadMsg.textContent = '';
+    }
+
+    if (window.Sketcher && $('#s1sketch')) {
+      sketch = Sketcher.create($('#s1sketch'), function (smiles) {
+        input.value = smiles;
+        loadMsg.textContent = '';
+        render();
+      });
+      $('#s1load').addEventListener('click', function () { toCanvas(false); });
+      toCanvas(true);
+    }
 
     function render() {
       var smi = input.value.trim();
       errBox.textContent = '';
+      if (!smi) {
+        $('#s1draw').innerHTML = '';
+        $('#s1name').textContent = 'Structure';
+        $('#s1sub').textContent = 'Nothing drawn yet.';
+        tiles($('#s1tiles'), []);
+        $('#s1atoms').innerHTML = '';
+        return;
+      }
       var parsed;
       try { parsed = Chem.analyze(smi); }
       catch (e) {

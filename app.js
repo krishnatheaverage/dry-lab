@@ -459,7 +459,7 @@
       icon('right') + '</a>' +
       '<span style="align-self:center;color:var(--muted);font-size:14px">' +
       (d ? d + ' of 8 done, about ' + fmtMins(left) + ' left'
-         : 'No sign-up. Everything runs in this tab.') + '</span>';
+         : 'No sign-up required. Everything runs in this tab.') + '</span>';
   }
 
   function updateMeters() {
@@ -924,14 +924,17 @@
              return r.r < -0.05 ? 'more of it, less soluble'
                : r.r > 0.05 ? 'more of it, more soluble' : 'no clear direction'; } }],
         rows, { rowAttr: function (r) { return 'data-k="' + r.key + '" style="cursor:pointer"'; } });
-      $('#x3rank').addEventListener('click', function (ev) {
-        var tr = ev.target.closest('tr[data-k]');
-        if (!tr) return;
-        x3state.key = tr.dataset.k;
-        $('#x3sel').value = x3state.key;
-        paint();
-      });
     }
+
+    /* The listener sits on the table itself, which survives having its rows
+       rewritten, so it is registered once here rather than on every repaint. */
+    $('#x3rank').addEventListener('click', function (ev) {
+      var tr = ev.target.closest('tr[data-k]');
+      if (!tr) return;
+      x3state.key = tr.dataset.k;
+      $('#x3sel').value = x3state.key;
+      paint();
+    });
 
     function paintTable() {
       var data = DATA.esol;
@@ -958,11 +961,20 @@
         '<br><span class="mono" style="font-size:12px">' + esc(m.smiles) + '</span>';
     });
 
+    function paintAll(data) {
+      paintTiles(data); paint(); paintHist(data); paintRank(data); paintTable();
+    }
+
+    /* Repaint on every visit rather than only on the first one. Returning early
+       stranded this lesson in two ways: leaving while the descriptors were still
+       being computed left the tiles, histogram and ranking blank for good, and
+       switching the theme never recoloured the two charts. The compound a student
+       has picked apart is drawn once and left alone. */
     onShow.explore = function () {
-      if (DATA.esol) return;
+      if (DATA.esol) { paintAll(DATA.esol); return; }
       $('#x3cap').textContent = 'Loading...';
       loadEsol($('#x3cap')).then(function (data) {
-        paintTiles(data); paint(); paintHist(data); paintRank(data); paintTable();
+        paintAll(data);
         var first = data.filter(function (m) { return /caffeine/i.test(m.name); })[0] || data[0];
         drawInto($('#x3draw'), first.smiles, 230);
         $('#x3drawinfo').innerHTML = '<strong>' + esc(first.name) + '</strong><br>log S ' +
@@ -1400,7 +1412,17 @@
     $('#t7thr').addEventListener('input', paintThr);
 
     onShow.toxicity = function () {
-      if (DATA.tox21) return;
+      /* The assay list is built from the data, so it has to be built whenever the
+         data is already here: the capstone loads Tox21 too, and a student who runs
+         that one first used to find this lesson with an empty assay menu. Filling
+         it twice would throw away the assay they picked, so it is filled once. */
+      if (DATA.tox21) {
+        if (!$('#t7sel').options.length) {
+          fill(DATA.tox21);
+          $('#t7status').textContent = 'Ready. Press Train.';
+        }
+        return;
+      }
       loadTox($('#t7status')).then(function (tox) {
         fill(tox);
         $('#t7status').textContent = 'Ready. Press Train.';

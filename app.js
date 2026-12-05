@@ -384,8 +384,7 @@
   ];
 
   /* Two different records, on purpose. `visited` is every lesson that has been
-     opened and is what the anonymous counter reports, so its meaning has not
-     changed. `done` is only set when somebody presses the button at the foot of
+     opened. `done` is only set when somebody presses the button at the foot of
      a lesson, and it is what the ticks and the progress ring show. */
   var visited = {}, done = {};
   try { visited = JSON.parse(store('visited') || '{}'); } catch (e) { visited = {}; }
@@ -614,7 +613,6 @@
     if (id !== 'home') {
       visited[id] = 1;
       store('visited', JSON.stringify(visited));
-      if (window.Members) window.Members.setProgress(Object.keys(visited).length);
     }
     paint();
     document.body.classList.remove('nav-open');
@@ -2994,14 +2992,6 @@
     });
 
     wakeCapabilities();
-    /* The count is reported once at load as well as on every lesson opened. Without
-       this, a returning visitor who landed on the course page sent 0, because only
-       opening a lesson set the number, and the write replaced their real count until
-       they opened one again. */
-    if (window.Members) {
-      window.Members.setProgress(Object.keys(visited).length);
-      window.Members.init();
-    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

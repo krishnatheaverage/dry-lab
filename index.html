@@ -516,10 +516,13 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
   html{scroll-behavior:auto}
   *{transition:none!important; animation:none!important}
 }
-#tutor{position:fixed;right:16px;bottom:16px;width:320px;max-width:calc(100vw - 32px);background:#fff;border:1px solid #ccc;border-radius:8px;padding:12px;font-size:14px;z-index:50}
-#tutor .tutor-log{max-height:240px;overflow:auto;margin-bottom:8px}
-#tutor textarea{width:100%;box-sizing:border-box}
-#tutor .tutor-note{color:#666}
+#tutor{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:8px;font-size:14px}
+#tutor [hidden]{display:none}
+#tutor .tutor-box{width:340px;max-width:calc(100vw - 32px);box-sizing:border-box;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:11px;padding:12px;box-shadow:0 8px 28px rgba(0,0,0,.18)}
+#tutor .tutor-log{max-height:40vh;overflow:auto;margin-bottom:8px;white-space:pre-wrap}
+#tutor .tutor-user{font-weight:600}
+#tutor textarea{width:100%;box-sizing:border-box;margin-bottom:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px;font:inherit}
+#tutor .tutor-note{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -1758,7 +1761,7 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
         <span id="c8copied" class="loading"></span>
       </div>
       <div class="spacer"></div>
-      <div class="scroll"><pre id="c8preview" class="mono" style="font-size:12.5px; margin:0;
+      <div class="scroll"><pre id="c8preview" data-private class="mono" style="font-size:12.5px; margin:0;
         white-space:pre-wrap; color:var(--muted)"></pre></div>
     </div>
     <div class="spacer"></div>

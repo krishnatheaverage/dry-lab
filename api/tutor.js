@@ -43,13 +43,14 @@ module.exports = async function handler(req, res) {
 
   const body = req.body || {};
   const simulation = clip(body.simulation, 80);
-  const screen = clip(body.screen, 4000);
+  const screen = clip(body.screen, 12000);
   const turns = (Array.isArray(body.messages) ? body.messages : [])
     .slice(-8)
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
     .map((m) => ({ role: m.role, content: clip(m.content, 1000) }))
     .filter((m) => m.content.length > 0);
 
+  while (turns.length && turns[0].role !== 'user') turns.shift();
   if (turns.length === 0 || turns[turns.length - 1].role !== 'user') {
     return res.status(400).json({ error: 'send a user message last' });
   }
@@ -59,7 +60,8 @@ module.exports = async function handler(req, res) {
     'The student is using the simulation named below. The text under SCREEN is what',
     'is currently on their screen: inputs, outputs and labels. Explain what the',
     'numbers mean, point out likely mistakes in their setup, and suggest one next',
-    'step. Keep answers under 150 words. Do not write full solutions to graded',
+    'step. Keep answers under 150 words, in plain text without Markdown. Do not',
+    'give numbers that are not on the screen as if you had seen them. Do not write full solutions to graded',
     'exercises; guide the student to them instead.',
     `SIMULATION: ${simulation || 'unknown'}`,
     `SCREEN:\n${screen || '(nothing captured)'}`
@@ -73,11 +75,16 @@ module.exports = async function handler(req, res) {
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json'
       },
-      body: JSON.stringify({ model: MODEL, max_tokens: 400, system, messages: turns })
+      // Thinking is on by default for this model and counts against max_tokens, so
+      // with it on a long screen could use the whole budget and leave no answer.
+      body: JSON.stringify({
+        model: MODEL, max_tokens: 700, thinking: { type: 'disabled' }, system, messages: turns
+      })
     });
     if (!r.ok) return res.status(502).json({ error: 'the tutor could not answer just now' });
     const data = await r.json();
     const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+    if (!text.trim()) return res.status(502).json({ error: 'the tutor had no answer, try rewording' });
     return res.status(200).json({ reply: text });
   } catch (e) {
     return res.status(502).json({ error: 'the tutor could not answer just now' });

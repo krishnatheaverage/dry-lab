@@ -75,10 +75,12 @@ module.exports = async function handler(req, res) {
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json'
       },
-      // Thinking is on by default for this model and counts against max_tokens, so
-      // with it on a long screen could use the whole budget and leave no answer.
+      // Thinking counts against max_tokens, so the budget leaves room for it on a
+      // long screen; a small budget left no room for the answer. Thinking stays on
+      // because answers without it got chemistry facts wrong.
       body: JSON.stringify({
-        model: MODEL, max_tokens: 700, thinking: { type: 'disabled' }, system, messages: turns
+        model: MODEL, max_tokens: 4000, thinking: { type: 'adaptive' },
+        output_config: { effort: 'medium' }, system, messages: turns
       })
     });
     if (!r.ok) return res.status(502).json({ error: 'the tutor could not answer just now' });

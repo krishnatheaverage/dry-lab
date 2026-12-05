@@ -516,6 +516,10 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
   html{scroll-behavior:auto}
   *{transition:none!important; animation:none!important}
 }
+#tutor{position:fixed;right:16px;bottom:16px;width:320px;max-width:calc(100vw - 32px);background:#fff;border:1px solid #ccc;border-radius:8px;padding:12px;font-size:14px;z-index:50}
+#tutor .tutor-log{max-height:240px;overflow:auto;margin-bottom:8px}
+#tutor textarea{width:100%;box-sizing:border-box}
+#tutor .tutor-note{color:#666}
 </style>
 </head>
 <body>
@@ -1775,8 +1779,9 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
     </div>
     <div>
       <b>Privacy</b>
-      Your notes, answers and capstone write-up stay in this browser. Nothing is sent
-      anywhere.
+      Your notes, answers and capstone write-up stay in this browser. The only thing
+      sent anywhere is a question you ask the tutor, with the open simulation's text,
+      and only after you turn the tutor on.
     </div>
   </footer>
   </main>
@@ -1792,6 +1797,7 @@ figcaption{font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.
 <script src="dock.js"></script>
 <script src="scf.js"></script>
 <script src="view3d.js"></script>
+<script src="tutor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
